@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 32 32'>
+  <rect width="32" height="32" rx="6" fill="#f5f5f7" /> <!-- 背景色 -->
+  <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+    <feDropShadow dx="1" dy="1" stdDeviation="1.5" flood-color="#000000" flood-opacity="0.4"/>
+  </filter>
+  <!-- 外圈白暈（提升可見度） -->
+  <g fill='#ffffff' stroke='#ffffff' stroke-width='4' opacity='0.9' filter="url(#shadow)">
+    <circle cx='9' cy='22' r='7'/>
+    <circle cx='23' cy='22' r='7'/>
+  </g>
+  <!-- 車輪（狀態色填充：綠=正常）-->
+  <g fill='#34a853' stroke='#0f172a' stroke-width='1.2' filter="url(#shadow)">
+    <circle cx='9' cy='22' r='6'/>
+    <circle cx='23' cy='22' r='6'/>
+  </g>
+  <!-- 黃色輪框（台中 YouBike 特色） -->
+  <g fill='none' stroke='#FFD700' stroke-width='2.5' opacity='0.9'>
+    <circle cx='9' cy='22' r='5'/>
+    <circle cx='23' cy='22' r='5'/>
+  </g>
+  <!-- 黑色車架 -->
+  <g fill='none' stroke='#0f172a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' filter="url(#shadow)">
+    <path d='M9 22l6-10h6l6 10' />
+    <path d='M15 12l3 7M12 16h6' />
+  </g>
+  <!-- 車架白色極細外框（1px，增加對比） -->
+  <g fill='none' stroke='#FFFFFF' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'>
+    <path d='M9 22l6-10h6l6 10' />
+    <path d='M15 12l3 7M12 16h6' />
+  </g>
+  <!-- 前置物盒（台中 YouBike 特色） -->
+  <g filter="url(#shadow)">
+    <rect x='25' y='11' width='5' height='4' rx='0.8' fill='#FFD700' stroke='#0f172a' stroke-width='0.8' />
+    <line x1='25' y1='13' x2='30' y2='13' stroke='#0f172a' stroke-width='0.5' />
+  </g>
+  <!-- 車座 -->
+  <g fill='#111827' stroke='#0f172a' stroke-width='1.2' filter="url(#shadow)">
+    <rect x='14.5' y='9' width='4' height='1.6' rx='0.6' />
+  </g>
+</svg>

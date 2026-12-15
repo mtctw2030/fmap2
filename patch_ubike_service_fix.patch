@@ -1,0 +1,18 @@
+*** Begin Patch
+*** Update File: lib/ubike_service.dart
+@@
+-          debugPrint('🔎 嘗試 URL：$url');
+-          final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
+-          if (response.statusCode == 200) {
+-            final dynamic decoded = json.decode(utf8.decode(response.bodyBytes));
+-            data = (decoded is Map && decoded.containsKey('retVal')) ? decoded['retVal'] : (decoded is List ? decoded : []);
+-            // debugPrint('✅ 台中市 API 回應來自：$url，取得 ${data.length} 站');
+-            break;
++          debugPrint('🔎 嘗試 URL：$url');
++          final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 12));
++          if (response.statusCode == 200) {
++            final dynamic decoded = json.decode(utf8.decode(response.bodyBytes));
++            data = (decoded is Map && decoded.containsKey('retVal')) ? decoded['retVal'] : (decoded is List ? decoded : []);
++            debugPrint('✅ 台中市 API 回應來自：$url，取得 ${data.length} 站');
++            break;
+*** End Patch

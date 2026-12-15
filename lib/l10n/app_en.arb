@@ -1,0 +1,11 @@
+{
+  "@@locale": "en",
+  "appTitle": "Youbike 查詢",
+  "@appTitle": {
+    "description": "Application title"
+  },
+  "loadingMessage": "Loading map...",
+  "@loadingMessage": {
+    "description": "Message displayed when loading the map"
+  }
+}

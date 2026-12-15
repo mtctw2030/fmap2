@@ -1,0 +1,11 @@
+{
+  "@@locale": "zh",
+  "appTitle": "Youbike 查詢",
+  "@appTitle": {
+    "description": "應用程式標題"
+  },
+  "loadingMessage": "正在載入地圖...",
+  "@loadingMessage": {
+    "description": "地圖載入時顯示的訊息"
+  }
+}

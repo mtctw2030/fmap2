@@ -1,0 +1,2037 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>台灣景點 3D 地圖</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.72);
+            --glass-border: rgba(255, 255, 255, 0.4);
+            --glass-blur: blur(20px) saturate(180%);
+            --accent-blue: #007AFF;
+            --accent-pink: #FF2D55;
+            --text-main: #1D1D1F;
+            --text-sub: #86868B;
+            --radius-main: 24px;
+            --radius-small: 12px;
+            --shadow-soft: 0 12px 40px rgba(0, 0, 0, 0.08);
+        }
+
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            background-color: #f5f5f7;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #標題 {
+            position: absolute;
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            color: var(--text-main);
+            padding: 12px 24px;
+            border-radius: 40px;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+            z-index: 10;
+            box-shadow: var(--shadow-soft);
+            border: 1px solid var(--glass-border);
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            letter-spacing: -0.01em;
+        }
+
+        #標題 img {
+            height: 22px;
+            width: auto;
+            border-radius: 4px;
+        }
+
+        #標題:hover {
+            transform: translateX(-50%) translateY(-2px);
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 15px 45px rgba(0, 0, 0, 0.12);
+        }
+
+        #地圖容器 {
+            height: 100vh;
+            width: 100vw;
+            border-radius: 10px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        #左側面板 {
+            position: fixed;
+            top: 100px;
+            left: 20px;
+            z-index: 20;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border-radius: var(--radius-main);
+            box-shadow: var(--shadow-soft);
+            border: 1px solid var(--glass-border);
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 70vh;
+            overflow-y: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            width: 200px;
+        }
+
+        #左側面板::-webkit-scrollbar {
+            display: none;
+        }
+
+        #右側控制 {
+            position: fixed;
+            top: 24px;
+            right: 20px;
+            z-index: 20;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border-radius: var(--radius-main);
+            box-shadow: var(--shadow-soft);
+            border: 1px solid var(--glass-border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-width: 220px;
+        }
+
+        /* 左下角：2D 用 YouBike 面板 - 置中顯示 */
+        #youbikePanel2D {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border-radius: var(--radius-main);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            padding: 24px;
+            display: none; /* 預設隱藏，2D 顯示 */
+            flex-direction: column;
+            gap: 16px;
+            min-width: 240px;
+            max-width: 90vw;
+            max-height: 70vh;
+            overflow-y: auto;
+            border: 1px solid var(--glass-border);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-main);
+            font-weight: 500;
+        }
+
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .control-group input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 2px;
+            outline: none;
+        }
+
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: var(--accent-blue);
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .景點按鈕 {
+            padding: 12px 16px;
+            border: none;
+            border-radius: var(--radius-small);
+            background: rgba(255, 255, 255, 0.4);
+            color: var(--text-main);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid transparent;
+        }
+
+        .景點按鈕:hover {
+            background: white;
+            transform: translateX(4px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            border-color: var(--glass-border);
+        }
+
+        .景點按鈕:active {
+            transform: scale(0.98);
+        }
+
+        /* 2D 左下角面板切換按鈕（顯示/隱藏 Ubike 面板） */
+        #youbikeToggleBtn {
+            position: fixed;
+            bottom: 100px;
+            left: 20px; /* 與面板錯開，避免遮蓋 */
+            z-index: 25;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            color: var(--text-main);
+            border: 1px solid var(--glass-border);
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: var(--shadow-soft);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #youbikeToggleBtn:hover {
+            background: white;
+            transform: scale(1.1) rotate(5deg);
+        }
+
+        #相機資訊 {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            padding: 24px;
+            width: 100vw;
+            font-size: 15px;
+            z-index: 30;
+            box-sizing: border-box;
+            max-height: 40vh;
+            overflow-y: auto;
+            border-top: 1px solid var(--glass-border);
+            border-radius: var(--radius-main) var(--radius-main) 0 0;
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.05);
+            transition: all 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+        }
+
+        #相機資訊.隱藏 {
+            transform: translateY(100%);
+        }
+        #相機參數顯示 {
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        #偵錯資訊區塊 {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(0, 0, 0, 0.1);
+        }
+
+        #偵錯標題 {
+            font-weight: bold;
+            margin-bottom: 4px;
+            color: #333;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        #偵錯標題:hover {
+            color: #222296;
+        }
+
+        #偵錯內容 {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-size: 12px;
+            background: rgba(0, 0, 0, 0.04);
+            padding: 6px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            max-height: 200px;
+            overflow-y: auto;
+            transition: all 0.3s ease;
+        }
+
+        .偵錯摺疊 {
+            max-height: 0 !important;
+            padding: 0 6px !important;
+            opacity: 0;
+        }
+
+        /* 面板切換按鈕樣式 */
+        .面板切換按鈕 {
+            position: fixed;
+            z-index: 25;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            color: var(--text-main);
+            border: 1px solid var(--glass-border);
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: var(--shadow-soft);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .面板切換按鈕:hover {
+            background: white;
+            transform: scale(1.1) rotate(5deg);
+        }
+
+        /* 2D/3D 切換按鈕和定位資訊按鈕 */
+        #mapToggleBtn,
+        #toggleDebugBtn,
+        #youbikeToggleBtn,
+        #locationBtn {
+            position: fixed;
+            z-index: 40;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            color: var(--text-main);
+            border: 1px solid var(--glass-border);
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: var(--shadow-soft);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #mapToggleBtn:hover,
+        #toggleDebugBtn:hover,
+        #youbikeToggleBtn:hover,
+        #locationBtn:hover {
+            background: white;
+            transform: scale(1.1) rotate(5deg);
+        }
+
+        #mapToggleBtn { bottom: 24px; right: 24px; }
+        #toggleDebugBtn { bottom: 24px; left: 24px; display: none; }
+        #youbikeToggleBtn { bottom: 84px; left: 24px; }
+        #locationBtn { bottom: 144px; left: 24px; display: none; }
+
+        /* 右側面板中的功能按鈕 */
+        #右側控制 .景點按鈕 {
+            background: var(--accent-blue);
+            color: white;
+            justify-content: center;
+            font-weight: 600;
+            border-radius: 40px;
+            padding: 10px 20px;
+        }
+
+        #右側控制 .景點按鈕:hover {
+            background: #0062CC;
+            transform: translateY(-2px);
+        }
+
+        #leftPanelToggle {
+            top: 70px;
+            left: 15px;
+        }
+        #rightPanelToggle {
+            top: 70px;
+            right: 15px;
+        }
+
+        /* 面板隱藏狀態 */
+        .面板隱藏 {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* 面板過渡動畫 */
+        #左側面板, #右側控制, #youbikePanel2D {
+            transition: all 0.3s ease;
+        }
+
+        .youbike面板隱藏 {
+            transform: translateY(110%) !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        /* 右上角固定資訊面板 */
+        #spot-info-panel {
+            position: fixed;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border-radius: var(--radius-main);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            padding: 24px;
+            z-index: 30;
+            border: 1px solid var(--glass-border);
+            overflow-y: auto;
+            transition: all 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+        }
+
+        /* 桌面版樣式 */
+        @media (min-width: 768px) {
+            #spot-info-panel {
+                top: 70px;
+                right: 15px;
+                width: 350px;
+                max-height: 500px;
+            }
+        }
+
+        /* 移動設備樣式 */
+        @media (max-width: 767px) {
+            #spot-info-panel {
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                width: 85vw;
+                max-width: 320px;
+                max-height: 70vh;
+            }
+
+            /* 移動設備上的標題調整 */
+            #標題 {
+                font-size: 12px !important;
+                padding: 8px 15px !important;
+                gap: 6px !important;
+                white-space: nowrap;
+                max-width: 90vw;
+            }
+
+            #標題 img {
+                height: 20px !important;
+            }
+
+            /* 移動設備上的照片高度調整 */
+            #spot-info-panel .spot-image {
+                height: 150px !important;
+            }
+
+            /* 移動設備上的標題字體調整 */
+            #spot-info-panel h3 {
+                font-size: 16px !important;
+            }
+
+            /* 移動設備上的內容字體調整 */
+            #spot-info-panel p {
+                font-size: 13px !important;
+            }
+        }
+
+        /* 景點照片樣式 */
+        #spot-info-panel .spot-image {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        #spot-info-panel .close-btn {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: #999;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        #spot-info-panel .close-btn:hover {
+            background: rgba(0,0,0,0.1);
+            color: #333;
+        }
+
+        #spot-info-panel h3 {
+            margin: 0 0 12px 0;
+            color: #2222A0;
+            font-size: 18px;
+            padding-right: 30px;
+        }
+
+        #spot-info-panel p {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #333;
+        }
+
+        #spot-info-panel .tour-btn {
+            background: linear-gradient(145deg, #4285f4, #1a73e8);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 15px;
+            width: 100%;
+            margin-top: 15px;
+            box-shadow: 0 3px 8px rgba(66, 133, 244, 0.3);
+            transition: all 0.3s ease;
+            font-weight: 500;
+        }
+
+        #spot-info-panel .tour-btn:hover {
+            background: linear-gradient(145deg, #1a73e8, #1557b0);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(66, 133, 244, 0.4);
+        }
+
+        #spot-info-panel .tour-btn:active {
+            transform: translateY(0);
+        }
+
+        /* YouBike 資訊面板 */
+        #youbike-info-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+            padding: 20px;
+            z-index: 35;
+            font-family: Arial, sans-serif;
+            border: 1px solid rgba(0,0,0,0.1);
+            width: 85vw;
+            max-width: 350px;
+            max-height: 70vh;
+            overflow-y: auto;
+            display: none;
+        }
+
+        #youbike-info-panel .close-btn {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: #999;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        #youbike-info-panel .close-btn:hover {
+            background: rgba(0,0,0,0.1);
+            color: #333;
+        }
+
+        #youbike-info-panel h3 {
+            margin: 0 0 12px 0;
+            color: #2222A0;
+            font-size: 18px;
+            padding-right: 30px;
+        }
+
+        #youbike-info-panel .info-item {
+            font-size: 14px;
+            line-height: 1.8;
+            color: #333;
+            margin: 8px 0;
+        }
+
+        #youbike-info-panel .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+
+<body>
+    <button id="leftPanelToggle" class="面板切換按鈕" title="切換景點面板" aria-label="切換景點面板" role="button">🗺️</button>
+    <button id="rightPanelToggle" class="面板切換按鈕" title="切換視角控制" aria-label="切換視角控制" role="button">⚙️</button>
+    <div id="標題">
+        <img src="images/taichung.gif" alt="台灣" />
+        台灣景點地圖
+    </div>
+    <!-- 移除浮動切換按鈕，在 Flutter 中不需要 ? -->
+    <div id="左側面板"></div>
+    <div id="地圖容器" style="height:100vh;width:100vw;"></div>
+    <div id="右側控制"></div>
+    <div id="youbikePanel2D"></div>
+    <!-- 右上角固定資訊面板 -->
+    <div id="spot-info-panel" style="display: none;">
+        <button id="close-spot-panel" class="close-btn">×</button>
+        <div id="spot-info-content">
+            <!-- 動態內容將在這裡顯示 -->
+        </div>
+    </div>
+    <!-- YouBike 資訊面板 -->
+    <div id="youbike-info-panel">
+        <button id="close-youbike-panel" class="close-btn">×</button>
+        <div id="youbike-info-content">
+            <!-- 動態內容將在這裡顯示 -->
+        </div>
+    </div>
+    <button id="mapToggleBtn" class="面板切換按鈕" style="position: fixed; bottom: 160px; right: 15px;" title="切換地圖模式" aria-label="切換地圖模式" role="button">2D</button>
+    <button id="locationBtn" class="面板切換按鈕" style="position: fixed; bottom: 110px; right: 15px; display: none;" title="移動到目前位置" aria-label="移動到目前位置" role="button">🔘</button>
+    <button id="youbikeToggleBtn" class="面板切換按鈕" style="position: fixed; bottom: 110px; left: 15px;" title="顯示/隱藏 YouBike 面板" aria-label="顯示/隱藏 YouBike 面板" role="button">🚲</button>
+    <button id="toggleDebugBtn" class="面板切換按鈕" style="position: fixed; bottom: 160px; left: 15px; display: none;" title="顯示/隱藏定位資訊" aria-label="顯示/隱藏定位資訊" role="button">ℹ️</button>
+    <div id="相機資訊" class="隱藏">
+        <div id="相機參數顯示" style="display: none;"><!-- 暫時隱藏相機參數 --></div>
+        <div id="偵錯資訊區塊">
+            <div id="偵錯標題">定位資訊 (點擊展開/摺疊)</div>
+            <div id="偵錯內容">等待定位中...</div>
+        </div>
+    </div>
+    <script async defer>
+        console.log('🚀 開始載入 Google Maps API...');
+        console.log('📍 當前網域:', window.location.href);
+        
+        (g => { var h, a, k, p = "The Google Maps JavaScript API", c = "google", l = "importLibrary", q = "__ib__", m = document, b = window; b = b[c] || (b[c] = {}); var d = b.maps || (b.maps = {}), r = new Set, e = new URLSearchParams, u = () => h || (h = new Promise(async (f, n) => { await (a = m.createElement("script")); e.set("libraries", [...r] + ""); for (k in g) e.set(k.replace(/[A-Z]/g, t => "_" + t[0].toLowerCase()), g[k]); e.set("callback", c + ".maps." + q); a.src = `https://maps.${c}apis.com/maps/api/js?` + e; console.log('📡 載入 Maps API URL:', a.src); d[q] = f; a.onerror = (err) => { console.error('❌ Google Maps API 載入失敗:', err); h = n(Error(p + " could not load.")); }; a.onload = () => { console.log('✅ Google Maps API 腳本載入成功'); }; a.nonce = m.querySelector("script[nonce]")?.nonce || ""; m.head.append(a) })); d[l] ? console.warn(p + " only loads once. Ignoring:", g) : d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)) })({
+            key: "AIzaSyDhFmyyK0ipeOreWD1D7Ry4wEE53EudGdA",
+            v: "beta",
+        });
+        
+        // 監聽 Google Maps API 載入完成
+        window.addEventListener('load', () => {
+            console.log('📄 頁面載入完成');
+            if (window.google && window.google.maps) {
+                console.log('✅ Google Maps API 已可用');
+            } else {
+                console.log('❌ Google Maps API 不可用');
+            }
+        });
+    </script>
+    <script>
+        // --- 全域變數 ---
+        const taichungSpots = [
+            {
+                name: "台中市政府",
+                pos: { lat: 24.163261, lng: 120.647601, altitude: 200 },
+                camera: { center: { lat: 24.163261, lng: 120.647601, altitude: 500 }, range: 5000, tilt: 45, heading: 0 },
+                description: "台中市的行政中心，現代化建築群",
+                icon: "🏛️",
+                type: "government",
+                image: "images/image1.jpeg"
+            },
+            {
+                name: "國立自然科學博物館",
+                pos: { lat: 24.157936, lng: 120.665982, altitude: 100 },
+                camera: { center: { lat: 24.157936, lng: 120.665982, altitude: 300 }, range: 3000, tilt: 45, heading: 0 },
+                description: "台灣知名的科學教育場所，適合親子同遊",
+                icon: "🔬",
+                type: "museum",
+                image: "images/image2.jpeg"
+            },
+            {
+                name: "台中公園",
+                pos: { lat: 24.144592, lng: 120.683923, altitude: 80 },
+                camera: { center: { lat: 24.144592, lng: 120.683923, altitude: 200 }, range: 2500, tilt: 45, heading: 0 },
+                description: "台中市中心的綠色心臟，湖心亭是著名地標",
+                icon: "🌳",
+                type: "park",
+                image: "images/image3.jpeg"
+            },
+            {
+                name: "彩虹眷村",
+                pos: { lat: 24.133976, lng: 120.610913, altitude: 80 },
+                camera: { center: { lat: 24.133976, lng: 120.610913, altitude: 200 }, range: 2500, tilt: 45, heading: 0 },
+                description: "充滿彩色壁畫的眷村，是台中著名文創景點",
+                icon: "🎨",
+                type: "cultural",
+                image: "images/image6.jpeg"
+            },
+            {
+                name: "秋紅谷廣場",
+                pos: { lat: 24.167921, lng: 120.639110, altitude: 80 },
+                camera: { center: { lat: 24.167921, lng: 120.639110, altitude: 200 }, range: 2500, tilt: 45, heading: 0 },
+                description: "下凹式景觀公園，夜晚燈光美輪美奐",
+                icon: "🍂",
+                type: "park",
+                image: "images/image5.jpeg"
+            },
+            {
+                name: "高美濕地",
+                pos: { lat: 24.305556, lng: 120.561667, altitude: 50 },
+                camera: { center: { lat: 24.305556, lng: 120.561667, altitude: 150 }, range: 4000, tilt: 45, heading: 0 },
+                description: "台灣西海岸重要濕地，觀賞夕陽的絕佳地點",
+                icon: "🌅",
+                type: "nature",
+                image: "images/image4.jpeg"
+            },
+            {
+                name: "東海大學路思義教堂",
+                pos: { lat: 24.179055, lng: 120.600997, altitude: 80 },
+                camera: { center: { lat: 24.179055, lng: 120.600997, altitude: 200 }, range: 2500, tilt: 45, heading: 0 },
+                description: "建築大師貝聿銘設計的現代教堂建築",
+                icon: "⛪",
+                type: "architecture",
+                image: "images/image7.jpeg"
+            },
+            {
+                name: "一中街商圈",
+                pos: { lat: 24.147736, lng: 120.684436, altitude: 80 },
+                camera: { center: { lat: 24.147736, lng: 120.684436, altitude: 200 }, range: 2500, tilt: 45, heading: 0 },
+                description: "台中知名夜市商圈，美食小吃集中地",
+                icon: "🍜",
+                type: "shopping",
+                image: "images/image8.jpeg"
+            },
+            {
+                name: "勤美誠品綠園道",
+                pos: { lat: 24.1509963, lng: 120.663848, altitude: 85 },
+                camera: { center: { lat: 24.1509963, lng: 120.663848, altitude: 200 }, range: 2500, tilt: 45, heading: 0 },
+                description: "結合書店、餐飲與藝文空間的複合式文創商場",
+                icon: "📚",
+                type: "eslite",
+                image: "images/image9.jpeg"
+            }
+        ];
+        let map3D, map2D, initialCamera;
+        let is3D = true;
+        let heightPercent = 50, tiltDegrees = 45;
+        let isLeftPanelOpen = false, isRightPanelOpen = false;
+        let youbikeStationsCache = null, currentUserPosition = null;
+        let userLocationMarker = null;  // 新增：使用者位置標記
+        let flutterLocationData = null; // 儲存 Flutter 傳來的位置
+        let userHasClosedDebugPanel = false; // 記錄使用者是否手動關閉了面板
+        let lastLocationUpdateTime = 0; // 記錄上次位置更新時間
+        let lastSignificantPosition = null; // 記錄上次重要位置變更
+        const LOCATION_UPDATE_INTERVAL = 35000; // 🔧 優化：縮短到15秒
+        const SIGNIFICANT_MOVE_DISTANCE = 50; // 🔧 新增：50公尺內視為無顯著移動
+        const map2DMarkers = new Map();
+        let filterRadiusMeters2D = 2000;
+        let markerSizePx2D = 48;
+        let showYouBikeMarkers2D = true;
+        let showMapIcons2D = true; // 預設顯示地名圖標
+        let infoWindow2D = null;
+
+        const MAP_STYLES_HIDE_ICONS = [
+            { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+            { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+            { featureType: 'poi', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }
+        ];
+
+        // --- 標記顏色函數 ---
+        function getMarkerColor(type) {
+            const colors = {
+                'government': '#4285f4',
+                'museum': '#34a853',
+                'park': '#0f9d58',
+                'cultural': '#ea4335',
+                'nature': '#ff6d01',
+                'architecture': '#9c27b0',
+                'shopping': '#ff9800',
+                'eslite': '#F5E907'
+            };
+            return colors[type] || '#757575';
+        }
+
+        function getGlyphColor(type) {
+            const glyphColors = {
+                'government': '#ffffff',
+                'museum': '#ffffff',
+                'park': '#ffff00',
+                'cultural': '#ffffff',
+                'nature': '#ffffff',
+                'architecture': '#ffeb3b',
+                'shopping': '#000000',
+                'eslite': '#00aa00'
+            };
+            return glyphColors[type] || '#ffffff';
+        }
+
+        function getMarkerScale(type) {
+            const scales = {
+                'government': 1.5,
+                'museum': 1.3,
+                'park': 1.4,
+                'cultural': 1.2,
+                'nature': 1.6,
+                'architecture': 1.3,
+                'shopping': 1.1,
+                'eslite': 1.7
+            };
+            return scales[type] || 1.2;
+        }
+
+        // --- 資訊面板函數 ---
+        function showFixedSpotPanel(spot) {
+            const panel = document.getElementById('spot-info-panel');
+            const content = document.getElementById('spot-info-content');
+
+            content.innerHTML = `
+                <h3>${spot.icon} ${spot.name}</h3>
+                <img src="${spot.image}" alt="${spot.name}" class="spot-image" onerror="this.style.display='none'">
+                <p style="color: #555; margin-bottom: 12px;">${spot.description}</p>
+                <p style="font-size: 13px; color: #777; margin-bottom: 8px;">
+                    <strong>類型：</strong>${getSpotTypeText(spot.type)}
+                </p>
+                <p style="font-size: 13px; color: #777; margin-bottom: 8px;">
+                    <strong>座標：</strong>${spot.pos.lat.toFixed(4)}, ${spot.pos.lng.toFixed(4)}
+                </p>
+                <button onclick="startFixedSpotTour('${spot.name}')" class="tour-btn">
+                    🎯 景點導覽
+                </button>
+            `;
+
+            panel.style.display = 'block';
+        }
+
+        function getSpotTypeText(type) {
+            const typeTexts = {
+                'government': '政府機關',
+                'museum': '博物館',
+                'park': '公園綠地',
+                'cultural': '文化景點',
+                'nature': '自然景觀',
+                'architecture': '建築景點',
+                'shopping': '購物商圈',
+                'eslite': '文創商場'
+            };
+            return typeTexts[type] || '景點';
+        }
+
+        function closeFixedSpotPanel() {
+            const panel = document.getElementById('spot-info-panel');
+            panel.style.display = 'none';
+        }
+
+        function startFixedSpotTour(spotName) {
+            const spot = taichungSpots.find(s => s.name === spotName);
+            if (spot) {
+                closeFixedSpotPanel();
+                flyToAndRotate(spot);
+            }
+        }
+
+        // --- YouBike 資訊面板函數 ---
+        function showYouBikePanel(station) {
+            const panel = document.getElementById('youbike-info-panel');
+            const content = document.getElementById('youbike-info-content');
+
+            const { statusSymbol, statusText } = getStationStatus(station);
+            const distanceInfo = calculateDistanceAndTime(station);
+
+            // 根據狀態設定徽章顏色
+            let badgeColor = '#34a853'; // 綠色
+            if (statusSymbol === '🔴') badgeColor = '#d93025';
+            else if (statusSymbol === '🟡') badgeColor = '#fbbc04';
+            else if (statusSymbol === '🟠') badgeColor = '#f29900';
+
+            content.innerHTML = `
+                <h3>🚲 ${station.name}</h3>
+                <div class="status-badge" style="background: ${badgeColor}20; color: ${badgeColor}; border: 1px solid ${badgeColor};">
+                    ${statusSymbol} ${statusText}
+                </div>
+                ${distanceInfo}
+                <div class="info-item">
+                    <strong>站號：</strong>${station.id}
+                </div>
+                <div class="info-item">
+                    <strong>🚲 可借車輛：</strong>${station.bikes} 輛
+                </div>
+                <div class="info-item">
+                    <strong>🅿️ 可還車位：</strong>${station.docks} 個
+                </div>
+                <div class="info-item">
+                    <strong>📊 總車位數：</strong>${station.totalSlots} 個
+                </div>
+                <div class="info-item">
+                    <strong>⚡ 電動車：</strong>${station.electricBikes} 輛
+                </div>
+            `;
+
+            panel.style.display = 'block';
+        }
+
+        function closeYouBikePanel() {
+            const panel = document.getElementById('youbike-info-panel');
+            panel.style.display = 'none';
+        }
+
+        // --- Flutter 位置接收函數：智能更新機制 ---
+        window.receiveFlutterLocation = function(locationData) {
+            console.log('✅ 收到 Flutter 位置資料:', locationData);
+
+            // 🔧 優化：時間節流 + 距離判斷（避免頻繁更新）
+            const currentTime = Date.now();
+            const timeSinceLastUpdate = currentTime - lastLocationUpdateTime;
+
+            // 計算距離變化（haversine 公式）
+            let distanceChanged = Infinity;
+            if (lastSignificantPosition) {
+                distanceChanged = haversineMeters(
+                    lastSignificantPosition.lat, lastSignificantPosition.lng,
+                    locationData.lat, locationData.lng
+                );
+            }
+
+            // 判斷是否需要更新：時間間隔達標 OR 顯著移動
+            const shouldUpdate = timeSinceLastUpdate >= LOCATION_UPDATE_INTERVAL ||
+                               distanceChanged >= SIGNIFICANT_MOVE_DISTANCE;
+
+            if (!shouldUpdate) {
+                console.log(`⏱️ 跳過更新 - 距離: ${distanceChanged.toFixed(0)}m, 時間: ${Math.round(timeSinceLastUpdate/1000)}s`);
+                return;
+            }
+
+            console.log(`🔄 執行位置更新 - 距離變化: ${distanceChanged.toFixed(0)}m, 時間間隔: ${Math.round(timeSinceLastUpdate/1000)}s`);
+            lastLocationUpdateTime = currentTime;
+            lastSignificantPosition = { lat: locationData.lat, lng: locationData.lng };
+
+            flutterLocationData = locationData;
+
+            // 更新目前位置
+            currentUserPosition = {
+                lat: locationData.lat,
+                lng: locationData.lng
+            };
+            
+            // 顯示 debug 訊息
+            const debugDiv = document.getElementById('偵錯內容');
+            if (debugDiv) {
+                const now = new Date();
+                debugDiv.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; gap: 15px;">
+                        <div style="flex: 1;">
+                            <strong>Flutter 定位資料 (${now.toLocaleTimeString()}):</strong><br>
+                            緯度: ${locationData.lat.toFixed(6)}<br>
+                            經度: ${locationData.lng.toFixed(6)}<br>
+                            精確度: ${locationData.accuracy.toFixed(1)} 公尺<br>
+                            移動距離: ${distanceChanged.toFixed(0)} 公尺<br>
+                            狀態: ✅ 定位成功<br>
+                            <small style="color: #666;">智能更新 (時間${LOCATION_UPDATE_INTERVAL/1000}s / 距離${SIGNIFICANT_MOVE_DISTANCE}m)</small>
+                        </div>
+                        <div style="border-left: 1px solid #ddd; padding-left: 15px;">
+                            <strong style="font-size: 11px;">YouBike 狀態</strong><br>
+                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 4px;">
+                                <span style="display: inline-block; width: 16px; height: 16px; background: #34a853; border-radius: 3px;"></span>
+                                <span style="font-size: 11px;">正常</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 3px;">
+                                <span style="display: inline-block; width: 16px; height: 16px; background: #fbbc04; border-radius: 3px;"></span>
+                                <span style="font-size: 11px;">無車/位</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 3px;">
+                                <span style="display: inline-block; width: 16px; height: 16px; background: #f29900; border-radius: 3px;"></span>
+                                <span style="font-size: 11px;">不足</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 3px;">
+                                <span style="display: inline-block; width: 16px; height: 16px; background: #d93025; border-radius: 3px;"></span>
+                                <span style="font-size: 11px;">維護中</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('偵錯資訊區塊').style.display = 'block';
+                document.getElementById('偵錯標題').textContent = '定位資訊 (點擊展開/摺疊)';
+
+                // 只在 2D 模式顯示按鈕（但不自動展開面板）
+                if (!is3D) {
+                    document.getElementById('toggleDebugBtn').style.display = 'block';
+                }
+            }
+            
+            // 如果在 2D 模式，更新地圖標記
+            if (!is3D && map2D) {
+                updateUserLocationMarker(locationData);
+            }
+        };
+        
+        // 更新使用者位置標記
+        function updateUserLocationMarker(locationData) {
+            if (!map2D) {
+                console.log('❌ map2D 不存在，無法創建標記');
+                return;
+            }
+            
+            console.log('📍 開始更新用戶位置標記:', locationData);
+            
+            const position = { lat: locationData.lat, lng: locationData.lng };
+            
+            // 如果標記已存在，更新位置
+            if (userLocationMarker) {
+                console.log('🔄 更新現有標記位置');
+                userLocationMarker.setPosition(position);
+            } else {
+                console.log('🆕 創建新的位置標記');
+                
+                // 創建新的標記 - 使用醒目的藍色圓點
+                userLocationMarker = new google.maps.Marker({
+                    position: position,
+                    map: map2D,
+                    title: '您的位置',
+                    icon: {
+                        path: google.maps.SymbolPath.CIRCLE,
+                        scale: 15, // 增大尺寸以提高可見度
+                        fillColor: '#4285F4', // Google 藍
+                        fillOpacity: 1,
+                        strokeColor: '#FFFFFF',
+                        strokeWeight: 4 // 增加白色邊框寬度
+                    },
+                    zIndex: 999, // 確保在最上層顯示
+                    optimized: false // 防止被優化隱藏
+                });
+                
+                // 添加脈動效果的外圈
+                const pulseMarker = new google.maps.Marker({
+                    position: position,
+                    map: map2D,
+                    icon: {
+                        path: google.maps.SymbolPath.CIRCLE,
+                        scale: 25,
+                        fillColor: '#4285F4',
+                        fillOpacity: 0.3,
+                        strokeColor: '#4285F4',
+                        strokeWeight: 1
+                    },
+                    zIndex: 998
+                });
+                
+                console.log('✅ 位置標記已創建:', userLocationMarker);
+                
+                // 添加點擊事件顯示訊息
+                userLocationMarker.addListener('click', () => {
+                    console.log('🔍 位置標記被點擊');
+                    const info = new google.maps.InfoWindow({
+                        content: `
+                            <div style="padding: 10px;">
+                                <h3>您的位置</h3>
+                                <p>緯度: ${locationData.lat.toFixed(6)}</p>
+                                <p>經度: ${locationData.lng.toFixed(6)}</p>
+                                <p>精確度: ${locationData.accuracy.toFixed(1)} 公尺</p>
+                            </div>
+                        `
+                    });
+                    info.open(map2D, userLocationMarker);
+                });
+            }
+            
+            // 移動地圖到目前位置
+            map2D.panTo(position);
+            
+            // 顯示提示訊息
+            console.log('📍 地圖已移動到您的位置:', position);
+        }
+
+        // --- 輔助函式 ---
+        function haversineMeters(lat1, lng1, lat2, lng2) {
+            const R = 6371000;
+            const toRad = (d) => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLng = toRad(lng2 - lng1);
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function calculateDistanceAndTime(station) {
+            // 取得目前位置（優先使用 Flutter 位置，其次是地圖中心）
+            let currentPos = null;
+            
+            // 優先使用 Flutter 提供的位置
+            if (flutterLocationData) {
+                currentPos = { lat: flutterLocationData.lat, lng: flutterLocationData.lng };
+            }
+            // 如果有用戶位置標記，使用該位置
+            else if (userLocationMarker) {
+                const pos = userLocationMarker.getPosition();
+                if (pos) {
+                    currentPos = { lat: pos.lat(), lng: pos.lng() };
+                }
+            }
+            // 最後使用地圖中心位置
+            else if (map2D) {
+                const center = map2D.getCenter();
+                if (center) {
+                    currentPos = { lat: center.lat(), lng: center.lng() };
+                }
+            }
+            
+            if (!currentPos) {
+                return '<div style="font-size:12px;color:#666;margin-bottom:6px;">📍 無法取得目前位置</div>';
+            }
+            
+            // 計算直線距離（公尺）
+            const distance = haversineMeters(currentPos.lat, currentPos.lng, station.lat, station.lng);
+            
+            // 格式化距離
+            let distanceText;
+            if (distance < 1000) {
+                distanceText = `${Math.round(distance)} 公尺`;
+            } else {
+                distanceText = `${(distance / 1000).toFixed(1)} 公里`;
+            }
+            
+            // 估算時間（步行速度 5 km/h，騎車速度 15 km/h）
+            const walkingTimeMinutes = Math.round((distance / 1000) / 5 * 60);
+            const cyclingTimeMinutes = Math.round((distance / 1000) / 15 * 60);
+            
+            let walkingTimeText, cyclingTimeText;
+            
+            if (walkingTimeMinutes < 60) {
+                walkingTimeText = `${walkingTimeMinutes} 分鐘`;
+            } else {
+                const hours = Math.floor(walkingTimeMinutes / 60);
+                const minutes = walkingTimeMinutes % 60;
+                walkingTimeText = `${hours} 小時 ${minutes} 分鐘`;
+            }
+            
+            if (cyclingTimeMinutes < 60) {
+                cyclingTimeText = `${cyclingTimeMinutes} 分鐘`;
+            } else {
+                const hours = Math.floor(cyclingTimeMinutes / 60);
+                const minutes = cyclingTimeMinutes % 60;
+                cyclingTimeText = `${hours} 小時 ${minutes} 分鐘`;
+            }
+            
+            return `
+<div style="font-size:12px;color:#666;margin-bottom:6px;padding:4px;background:#f5f5f5;border-radius:4px;">
+  <div>📍 距離：${distanceText}</div>
+  <div>🚶 步行約：${walkingTimeText}</div>
+  <div>🚴 騎車約：${cyclingTimeText}</div>
+</div>`;
+        }
+
+        function cleanStationName(rawName) {
+            return String(rawName || '').replace(/^YouBike2\.0[_\s-]*/i, '');
+        }
+
+        // --- 輔助函數：帶重試的 fetch ---
+        async function fetchWithRetry(url, options = {}, maxRetries = 3, delayMs = 2000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    console.log(`🔄 嘗試載入 (第 ${i + 1}/${maxRetries} 次): ${url}`);
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return response;
+                } catch (err) {
+                    console.warn(`⚠️ 載入失敗 (第 ${i + 1}/${maxRetries} 次):`, err.message);
+                    if (i < maxRetries - 1) {
+                        console.log(`⏳ 等待 ${delayMs/1000} 秒後重試...`);
+                        await new Promise(resolve => setTimeout(resolve, delayMs));
+                    } else {
+                        throw err; // 最後一次重試失敗，拋出錯誤
+                    }
+                }
+            }
+        }
+
+        // --- 資料擷取：YouBike API 三層備援機制 ---
+        async function loadYouBikeDataNormalized() {
+            // 台中市行政區列表（用於過濾備援 API）
+            const taichungDistricts = ['中區', '東區', '南區', '西區', '北區', '西屯區', '南屯區', '北屯區',
+                '豐原區', '大里區', '太平區', '清水區', '沙鹿區', '大甲區', '東勢區', '梧棲區', '烏日區',
+                '神岡區', '大肚區', '大雅區', '后里區', '霧峰區', '潭子區', '龍井區', '外埔區', '和平區',
+                '石岡區', '大安區', '新社區'];
+
+            try {
+                // 1. 優先使用台中微笑單車官方即時 API（資料已過濾，僅台中市站點）+ 重試機制
+                console.log('🔄 嘗試從台中微笑單車官方 API 載入...');
+                const apiUrl = 'https://ybjson02.youbike.com.tw:60008/yb2/taichung/gwjs.json';
+                const resp = await fetchWithRetry(apiUrl, { cache: 'no-store' }, 3, 2000);
+                const rawData = await resp.json();
+                const stations = Array.isArray(rawData.retVal) ? rawData.retVal : (Array.isArray(rawData) ? rawData : []);
+
+                // 資料正規化處理
+                const normalized = stations.map((s, i) => ({
+                    id: String(s.sno || i), name: cleanStationName(s.sna), area: String(s.sarea || ''),
+                    address: String(s.ar || ''), lat: Number(s.lat), lng: Number(s.lng),
+                    totalSlots: Number(s.tot || 0), bikes: Number(s.sbi || 0), docks: Number(s.bemp || 0),
+                    isActive: s.act == 1, yb2Bikes: Number(s.sbi_detail?.yb2 || 0),
+                    electricBikes: Number(s.sbi_detail?.eyb || 0), lastUpdate: s.mday || ''
+                })).filter(s => s.isActive && Number.isFinite(s.lat) && Number.isFinite(s.lng));
+
+                console.info(`✅ [YouBike] 成功從台中市 API 載入 ${normalized.length} 個站點。`);
+                return normalized;
+            } catch (err) {
+                console.warn('⚠️ [YouBike] 台中市 API 載入失敗（重試 3 次後），嘗試備援 API...', err);
+
+                // 2. 備援：使用全台 API 並過濾台中站點 + 重試機制
+                try {
+                    const backupUrl = 'https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json';
+                    const resp = await fetchWithRetry(backupUrl, { cache: 'no-store' }, 3, 2000);
+                    const rawData = await resp.json();
+                    const stations = Array.isArray(rawData) ? rawData : [];
+
+                    // 過濾台中市站點（依行政區名稱）
+                    const normalized = stations
+                        .filter(s => taichungDistricts.some(d => s.sarea && s.sarea.includes(d)))
+                        .map((s, i) => ({
+                            id: String(s.sno || i), name: cleanStationName(s.sna), area: String(s.sarea || ''),
+                            address: String(s.ar || ''), lat: Number(s.latitude || s.lat), lng: Number(s.longitude || s.lng),
+                            totalSlots: Number(s.total || s.tot || 0), bikes: Number(s.available_rent_bikes || s.sbi || 0),
+                            docks: Number(s.available_return_bikes || s.bemp || 0),
+                            isActive: s.act == 1 || s.act === '1', yb2Bikes: 0,
+                            electricBikes: 0, lastUpdate: s.mday || s.updateTime || ''
+                        }))
+                        .filter(s => s.isActive && Number.isFinite(s.lat) && Number.isFinite(s.lng));
+
+                    console.info(`✅ [YouBike] 成功從備援 API 載入 ${normalized.length} 個台中站點。`);
+                    return normalized;
+                } catch (backupErr) {
+                    console.error('❌ [YouBike] 備援 API 也載入失敗（重試 3 次後），嘗試本地資料...', backupErr);
+
+                    // 3. 最終備援：使用本地 taichung.json
+                    try {
+                        console.log('🔄 載入本地 YouBike 資料 (taichung.json)...');
+                        const localResp = await fetch('taichung.json');
+                        if (!localResp.ok) throw new Error(`HTTP ${localResp.status}`);
+                        const rawData = await localResp.json();
+                        const stations = Array.isArray(rawData.retVal) ? rawData.retVal : (Array.isArray(rawData) ? rawData : []);
+
+                        const normalized = stations.map((s, i) => ({
+                            id: String(s.sno || i), name: cleanStationName(s.sna), area: String(s.sarea || ''),
+                            address: String(s.ar || ''), lat: Number(s.lat), lng: Number(s.lng),
+                            totalSlots: Number(s.tot || 0), bikes: Number(s.sbi || 0), docks: Number(s.bemp || 0),
+                            isActive: s.act == 1, yb2Bikes: Number(s.sbi_detail?.yb2 || 0),
+                            electricBikes: Number(s.sbi_detail?.eyb || 0), lastUpdate: s.mday || ''
+                        })).filter(s => s.isActive && Number.isFinite(s.lat) && Number.isFinite(s.lng));
+
+                        console.warn(`⚠️ [YouBike] 使用本地資料載入 ${normalized.length} 個站點（資料可能不是最新）。`);
+                        return normalized;
+                    } catch (localErr) {
+                        console.error('❌ [YouBike] 本地資料也載入失敗：', localErr);
+                        alert('⚠️ YouBike 資料載入失敗\n\n無法從線上 API 或本地檔案載入 YouBike 站點資料。\n請檢查網路連線或稍後再試。');
+                        return [];
+                    }
+                }
+            }
+        }
+
+        // --- 核心功能 ---
+        async function init() {
+            try {
+                console.log('🔄 開始初始化應用程式...');
+                
+                // 檢查 Google Maps API 是否已載入
+                if (!window.google || !window.google.maps) {
+                    console.log('⏳ 等待 Google Maps API 載入...');
+                    // 等待 API 載入
+                    await new Promise((resolve, reject) => {
+                        const checkInterval = setInterval(() => {
+                            if (window.google && window.google.maps) {
+                                console.log('✅ Google Maps API 已載入');
+                                clearInterval(checkInterval);
+                                resolve();
+                            }
+                        }, 100);
+                        
+                        // 30秒超時
+                        setTimeout(() => {
+                            clearInterval(checkInterval);
+                            reject(new Error('Google Maps API 載入超時'));
+                        }, 30000);
+                    });
+                }
+                
+                await show3DMap(); // 預設顯示 3D 地圖
+                setupEventListeners();
+                
+                console.log('✅ 應用程式初始化完成');
+                
+            } catch (error) {
+                console.error('❌ 初始化失敗:', error);
+                
+                // 顯示錯誤訊息給用戶
+                const container = document.getElementById('地圖容器');
+                container.innerHTML = `
+                    <div style="display: flex; justify-content: center; align-items: center; height: 100%; background: #f5f5f5;">
+                        <div style="text-align: center; padding: 20px; background: white; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+                            <h3 style="color: #d32f2f; margin-bottom: 10px;">❌ 地圖載入失敗</h3>
+                            <p style="color: #666; margin-bottom: 15px;">Google Maps API 無法載入</p>
+                            <button onclick="location.reload()" style="background: #4285f4; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer;">
+                                🔄 重新載入
+                            </button>
+                            <div style="margin-top: 15px; font-size: 12px; color: #999;">
+                                錯誤詳情: ${error.message}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // 🔧 優化：使用事件驅動替代定時檢查
+            if (typeof window !== 'undefined') {
+                // 不再使用 setInterval，改為事件驅動模式
+                console.log('✅ 設定事件驅動位置更新模式');
+                
+                // 如果需要 Web 平台支援，可以監聽 storage 事件
+                window.addEventListener('storage', (e) => {
+                    if (e.key === 'flutterLocation' && e.newValue) {
+                        try {
+                            const data = JSON.parse(e.newValue);
+                            if (data && data.lat && data.lng && !is3D && map2D) {
+                                currentUserPosition = { lat: data.lat, lng: data.lng };
+                                updateUserLocationMarker(data);
+                                localStorage.removeItem('flutterLocation'); // 清除避免重複
+                            }
+                        } catch (error) {
+                            console.warn('位置資料解析失敗:', error);
+                        }
+                    }
+                });
+            }
+        }
+
+        function setupEventListeners() {
+            // 定位資訊面板切換
+            document.getElementById('toggleDebugBtn').onclick = () => {
+                const panel = document.getElementById('相機資訊');
+                const wasHidden = panel.classList.contains('隱藏');
+                panel.classList.toggle('隱藏');
+                const btn = document.getElementById('toggleDebugBtn');
+                btn.textContent = panel.classList.contains('隱藏') ? 'ℹ️' : '✕';
+
+                // 記錄使用者的選擇
+                if (wasHidden) {
+                    // 使用者主動開啟
+                    userHasClosedDebugPanel = false;
+                } else {
+                    // 使用者主動關閉
+                    userHasClosedDebugPanel = true;
+                }
+            };
+
+            document.getElementById('leftPanelToggle').onclick = () => togglePanel('left');
+            document.getElementById('rightPanelToggle').onclick = () => togglePanel('right');
+            document.getElementById('mapToggleBtn').onclick = async () => {
+                is3D = !is3D;
+                if (is3D) await show3DMap(); else await show2DMap();
+            };
+
+            // 資訊面板關閉按鈕
+            document.getElementById('close-spot-panel').onclick = closeFixedSpotPanel;
+            document.getElementById('close-youbike-panel').onclick = closeYouBikePanel;
+
+            // 標題點擊重置功能
+            const titleElement = document.getElementById('標題');
+            titleElement.style.cursor = 'pointer';
+            titleElement.title = '點擊回到最初視角';
+            titleElement.onclick = () => {
+                if (is3D) {
+                    resetToInitial();
+                }
+            };
+
+            // 點擊面板外部時，關閉面板
+            document.getElementById('地圖容器').addEventListener('click', () => {
+                if(isLeftPanelOpen) togglePanel('left', false);
+                if(isRightPanelOpen) togglePanel('right', false);
+                closeFixedSpotPanel();
+                closeYouBikePanel();
+            });
+        }
+
+        async function show3DMap() {
+            const { Map3DElement, MapMode, Marker3DInteractiveElement } = await google.maps.importLibrary("maps3d");
+            const { PinElement } = await google.maps.importLibrary("marker");
+            const container = document.getElementById('地圖容器');
+            container.innerHTML = '';
+            map3D = new Map3DElement({
+                center: { lat: 24.147736, lng: 120.673648, altitude: 2000 },
+                range: 30000,
+                tilt: 30,
+                mode: MapMode.HYBRID  // 改用 HYBRID 模式顯示地名標籤
+            });
+            container.append(map3D);
+
+            if (!initialCamera) {
+                initialCamera = {
+                    center: {
+                        lat: 24.147736,
+                        lng: 120.673648,
+                        altitude: 2000
+                    },
+                    range: 30000,
+                    tilt: 30,
+                    heading: 0
+                };
+            }
+
+            // 新增景點標記（使用 PinElement）
+            taichungSpots.forEach(spot => {
+                const marker = new Marker3DInteractiveElement({
+                    position: spot.pos,
+                    label: `${spot.icon} ${spot.name}`,
+                    altitudeMode: "ABSOLUTE",
+                    extruded: true,
+                });
+
+                const pin = new PinElement({
+                    background: getMarkerColor(spot.type),
+                    borderColor: "#ffffff",
+                    glyphColor: getGlyphColor(spot.type),
+                    glyph: spot.icon,
+                    scale: getMarkerScale(spot.type)
+                });
+
+                marker.append(pin);
+
+                marker.addEventListener("gmp-click", (event) => {
+                    showFixedSpotPanel(spot);
+                    event.stopPropagation();
+                });
+
+                map3D.append(marker);
+            });
+
+            build3DControlPanel();
+            build3DSpotPanel();
+            
+            // 初始時隱藏 3D 面板
+            document.getElementById('左側面板').classList.add('面板隱藏');
+            document.getElementById('右側控制').classList.add('面板隱藏');
+            // 更新按鈕圖示為關閉狀態
+            document.getElementById('leftPanelToggle').textContent = '🗺️';
+            document.getElementById('rightPanelToggle').textContent = '⚙️';
+            
+            // 清理 2D 地圖的標記
+            if (userLocationMarker) {
+                userLocationMarker.setMap(null);
+                userLocationMarker = null;
+            }
+            
+            // 關閉 2D 的 YouBike 面板
+            document.getElementById('youbikePanel2D').style.display = 'none';
+            document.getElementById('youbikePanel2D').classList.add('youbike面板隱藏');
+            closeYouBikePanel();
+            
+            // 顯示標題
+            document.getElementById('標題').style.display = 'block';
+            
+            // 3D 模式時隱藏定位資訊面板和按鈕
+            document.getElementById('相機資訊').classList.add('隱藏');
+            document.getElementById('toggleDebugBtn').style.display = 'none';
+
+            updateButtonVisibility();
+        }
+
+        async function show2DMap() {
+            await google.maps.importLibrary('maps');
+            const container = document.getElementById('地圖容器');
+            container.innerHTML = '';
+            map2D = new google.maps.Map(container, { 
+                center: { lat: 24.147736, lng: 120.673648 }, 
+                zoom: 13, 
+                mapTypeId: 'roadmap',
+                // 禁用默认控件
+                zoomControl: false,           // 禁用缩放按钮
+                mapTypeControl: false,        // 禁用地图类型切换
+                scaleControl: false,          // 禁用比例尺
+                streetViewControl: false,     // 禁用街景控件（黄色人型图标）
+                rotateControl: false,         // 禁用旋转控件
+                fullscreenControl: false,     // 禁用全屏控件
+                gestureHandling: 'greedy'     // 优化触摸手势
+            });
+            infoWindow2D = new google.maps.InfoWindow();
+
+            if (!showMapIcons2D) map2D.setOptions({ styles: MAP_STYLES_HIDE_ICONS });
+
+            // 在 2D 模式下，隱藏 3D 的面板
+            document.getElementById('左側面板').classList.add('面板隱藏');
+            document.getElementById('右側控制').classList.add('面板隱藏');
+            // 隱藏標題
+            document.getElementById('標題').style.display = 'none';
+            
+            // 2D 模式時，顯示定位資訊按鈕，但預設不展開面板
+            if (flutterLocationData) {
+                document.getElementById('toggleDebugBtn').style.display = 'block';
+                // 預設不自動展開，讓使用者手動點擊 ℹ️ 開啟
+            }
+
+            buildYouBike2DPanel();
+            setupLocationButton(); // 初始化定位按钮
+            updateButtonVisibility();
+
+            // 優先使用 Flutter 位置，否則使用瀏覽器定位
+            const useCenterAndRender = async (center) => {
+                map2D.setCenter(center);
+                map2D.setZoom(16);  // 放大到更詳細的級別
+                if (!youbikeStationsCache) youbikeStationsCache = await loadYouBikeDataNormalized();
+                render2DYouBikeMarkers(center);
+            };
+
+            // 如果已有 Flutter 位置資料，優先使用
+            if (flutterLocationData) {
+                console.log('✅ 使用 Flutter 位置資料');
+                currentUserPosition = { lat: flutterLocationData.lat, lng: flutterLocationData.lng };
+                updateUserLocationMarker(flutterLocationData);
+                useCenterAndRender(currentUserPosition);
+            } else {
+                // 在 Flutter WebView 中，等待 Flutter 傳送位置
+                console.log('⏳ 等待 Flutter 位置資料...');
+                useCenterAndRender({ lat: 24.147736, lng: 120.673648 });
+
+                // 嘗試瀏覽器定位（僅用於 Web 平台）
+                if (navigator.geolocation && typeof flutter_inappwebview === 'undefined') {
+                    navigator.geolocation.getCurrentPosition(
+                        (pos) => {
+                            console.log('✅ 瀏覽器定位成功:', pos.coords);
+                            currentUserPosition = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+
+                            const locationData = {
+                                lat: pos.coords.latitude,
+                                lng: pos.coords.longitude,
+                                accuracy: pos.coords.accuracy
+                            };
+                            updateUserLocationMarker(locationData);
+                            useCenterAndRender(currentUserPosition);
+
+                            // 顯示定位資訊按鈕和更新資訊
+                            const debugDiv = document.getElementById('偵錯內容');
+                            if (debugDiv) {
+                                const now = new Date();
+                                debugDiv.innerHTML = `
+                                    <div style="display: flex; justify-content: space-between; gap: 15px;">
+                                        <div style="flex: 1;">
+                                            <strong>瀏覽器定位資料 (${now.toLocaleTimeString()}):</strong><br>
+                                            緯度: ${locationData.lat.toFixed(6)}<br>
+                                            經度: ${locationData.lng.toFixed(6)}<br>
+                                            精確度: ${locationData.accuracy.toFixed(1)} 公尺<br>
+                                            狀態: ✅ 定位成功<br>
+                                            <small style="color: #666;">使用瀏覽器定位 API</small>
+                                        </div>
+                                        <div style="border-left: 1px solid #ddd; padding-left: 15px;">
+                                            <strong style="font-size: 11px;">YouBike 狀態</strong><br>
+                                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 4px;">
+                                                <span style="display: inline-block; width: 16px; height: 16px; background: #34a853; border-radius: 3px;"></span>
+                                                <span style="font-size: 11px;">正常</span>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 3px;">
+                                                <span style="display: inline-block; width: 16px; height: 16px; background: #fbbc04; border-radius: 3px;"></span>
+                                                <span style="font-size: 11px;">無車/位</span>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 3px;">
+                                                <span style="display: inline-block; width: 16px; height: 16px; background: #f29900; border-radius: 3px;"></span>
+                                                <span style="font-size: 11px;">不足</span>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 5px; margin-top: 3px;">
+                                                <span style="display: inline-block; width: 16px; height: 16px; background: #d93025; border-radius: 3px;"></span>
+                                                <span style="font-size: 11px;">維護中</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                                document.getElementById('偵錯資訊區塊').style.display = 'block';
+                                document.getElementById('toggleDebugBtn').style.display = 'block';
+                            }
+                        },
+                        (error) => {
+                            console.log('ℹ️ 瀏覽器定位不可用（正常，在 Flutter 中使用 Flutter 定位）');
+                        },
+                        { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
+                    );
+                }
+            }
+
+            map2D.addListener('idle', () => render2DYouBikeMarkers(map2D.getCenter().toJSON()));
+        }
+
+        function updateButtonVisibility() {
+            document.getElementById('leftPanelToggle').style.display = is3D ? 'block' : 'none';
+            document.getElementById('rightPanelToggle').style.display = is3D ? 'block' : 'none';
+            document.getElementById('youbikeToggleBtn').style.display = is3D ? 'none' : 'block';
+            document.getElementById('locationBtn').style.display = is3D ? 'none' : 'block'; // 定位按钮只在2D模式显示
+            document.getElementById('mapToggleBtn').textContent = is3D ? '2D' : '3D';
+        }
+
+        // --- 3D 功能 ---
+        function flyToAndRotate(spot) {
+            const closeupCamera = { center: spot.pos, range: Math.max(spot.camera.range * 0.45, 600) * (heightPercent / 100), tilt: tiltDegrees, heading: map3D.heading };
+            map3D.flyCameraTo({ endCamera: closeupCamera, durationMillis: 2000 });
+
+            // 監聽飛行動畫結束後開始旋轉
+            map3D.addEventListener('gmp-animationend', () => {
+                map3D.flyCameraAround({ camera: closeupCamera, durationMillis: 4000, rounds: 1 });
+            }, { once: true });
+        }
+
+        function resetToInitial() {
+            console.log('重置視角被點擊');
+            if (!map3D) {
+                console.log('map3D 不存在');
+                return;
+            }
+            heightPercent = 50;  // 重置為預設值
+            tiltDegrees = 30;    // 重置為預設值
+
+            const resetCamera = {
+                center: {
+                    lat: 24.147736,
+                    lng: 120.673648,
+                    altitude: 2000
+                },
+                range: 30000,
+                tilt: 30,
+                heading: 0
+            };
+
+            console.log('正在重置到初始視角', resetCamera);
+            map3D.flyCameraTo({ endCamera: resetCamera, durationMillis: 1200 });
+            build3DControlPanel(); // 重建以更新滑桿顯示
+        }
+
+        function build3DSpotPanel() {
+            const panel = document.getElementById('左側面板');
+            panel.innerHTML = '';
+            taichungSpots.forEach(spot => {
+                const btn = document.createElement('button');
+                btn.className = '景點按鈕';
+                btn.textContent = `${spot.icon} ${spot.name}`;
+                btn.onclick = () => {
+                    // 點擊景點時，顯示資訊面板
+                    showFixedSpotPanel(spot);
+                    if (isLeftPanelOpen) {
+                        togglePanel('left', false);
+                    }
+                };
+                panel.appendChild(btn);
+            });
+        }
+
+        function build3DControlPanel() {
+            const controls = document.getElementById('右側控制');
+            controls.innerHTML = '';
+            const title = document.createElement('div');
+            title.style.cssText = 'font-weight:bold; font-family:Arial,sans-serif;';
+            title.textContent = '視角控制';
+            controls.appendChild(title);
+
+            [
+                { label: '仰角', value: tiltDegrees, min: 20, max: 90, step: 5, oninput: (v) => {
+                    tiltDegrees = v;
+                    if (map3D) {
+                        const currentCamera = {
+                            center: map3D.center,
+                            range: map3D.range,
+                            tilt: tiltDegrees,
+                            heading: map3D.heading
+                        };
+                        map3D.flyCameraTo({ endCamera: currentCamera, durationMillis: 300 });
+                    }
+                }},
+                { label: '高度', value: heightPercent, min: 20, max: 120, step: 10, oninput: (v) => {
+                    heightPercent = v;
+                    if (map3D) {
+                        const currentCamera = {
+                            center: map3D.center,
+                            range: map3D.range * (heightPercent / 100),
+                            tilt: map3D.tilt,
+                            heading: map3D.heading
+                        };
+                        map3D.flyCameraTo({ endCamera: currentCamera, durationMillis: 300 });
+                    }
+                }}
+            ].forEach(item => {
+                const group = document.createElement('div');
+                group.className = 'control-group';
+                const labelEl = document.createElement('label');
+                labelEl.textContent = `${item.label}：${item.value}${item.label === '仰角' ? '°' : '%'}`;
+                const inputEl = document.createElement('input');
+                Object.assign(inputEl, { type: 'range', min: item.min, max: item.max, step: item.step, value: item.value });
+                inputEl.oninput = () => {
+                    item.oninput(parseInt(inputEl.value, 10));
+                    labelEl.textContent = `${item.label}：${inputEl.value}${item.label === '仰角' ? '°' : '%'}`;
+                };
+                group.append(labelEl, inputEl);
+                controls.appendChild(group);
+            });
+
+            const resetBtn = document.createElement('button');
+            resetBtn.className = '景點按鈕';
+            resetBtn.textContent = '重置視角';
+            resetBtn.onclick = resetToInitial;
+            controls.appendChild(resetBtn);
+        }
+
+        function togglePanel(side, forceState) {
+            const isOpen = side === 'left' ? isLeftPanelOpen : isRightPanelOpen;
+            const newState = forceState === undefined ? !isOpen : forceState;
+            const panel = document.getElementById(side === 'left' ? '左側面板' : '右側控制');
+            const toggleBtn = document.getElementById(side === 'left' ? 'leftPanelToggle' : 'rightPanelToggle');
+            
+            panel.classList.toggle('面板隱藏', !newState);
+            
+            if (side === 'left') {
+                isLeftPanelOpen = newState;
+                toggleBtn.textContent = newState ? '⬅️' : '🗺️'; // 根據狀態改變圖示
+            } else {
+                isRightPanelOpen = newState;
+                toggleBtn.textContent = newState ? '➡️' : '⚙️'; // 根據狀態改變圖示
+            }
+        }
+
+        function toggleLeftPanel() {
+            togglePanel('left');
+        }
+
+        function toggleRightPanel() {
+            togglePanel('right');
+        }
+
+        // --- 2D 功能 ---
+        function setupLocationButton() {
+            const locationBtn = document.getElementById('locationBtn');
+            if (!locationBtn) return;
+
+            locationBtn.onclick = () => {
+                // 優先使用 Flutter 位置
+                if (flutterLocationData) {
+                    console.log('✅ 使用 Flutter 位置移動地圖');
+                    const pos = { lat: flutterLocationData.lat, lng: flutterLocationData.lng };
+                    map2D.setCenter(pos);
+                    map2D.setZoom(16);
+
+                    // 確保用戶位置標記存在並更新
+                    if (userLocationMarker) {
+                        userLocationMarker.setPosition(pos);
+                    } else {
+                        updateUserLocationMarker(flutterLocationData);
+                    }
+                    return;
+                }
+
+                // 僅在非 Flutter 環境使用瀏覽器定位 API
+                if (navigator.geolocation && typeof flutter_inappwebview === 'undefined') {
+                    locationBtn.style.opacity = '0.6'; // 顯示載入狀態
+                    navigator.geolocation.getCurrentPosition(
+                        (position) => {
+                            const pos = {
+                                lat: position.coords.latitude,
+                                lng: position.coords.longitude
+                            };
+                            map2D.setCenter(pos);
+                            map2D.setZoom(16);
+
+                            // 創建或更新位置標記
+                            const locationData = {
+                                lat: pos.lat,
+                                lng: pos.lng,
+                                accuracy: position.coords.accuracy
+                            };
+                            updateUserLocationMarker(locationData);
+
+                            locationBtn.style.opacity = '1'; // 恢復正常狀態
+                            console.log('✅ 瀏覽器定位成功，已移動到目前位置');
+                        },
+                        (error) => {
+                            locationBtn.style.opacity = '1'; // 恢復正常狀態
+                            console.log('ℹ️ 定位不可用:', error.message);
+                            alert('無法取得您的位置，請確認已允許位置存取權限');
+                        },
+                        {
+                            enableHighAccuracy: true,
+                            timeout: 10000,
+                            maximumAge: 300000
+                        }
+                    );
+                } else {
+                    console.log('ℹ️ 請等待 Flutter 提供位置資料');
+                    alert('正在等待位置資料...');
+                }
+            };
+        }
+
+        function buildYouBike2DPanel() {
+            const panel = document.getElementById('youbikePanel2D');
+            panel.innerHTML = '';
+            panel.style.display = 'flex';
+
+            let isPanelVisible = true;
+            document.getElementById('youbikeToggleBtn').onclick = () => {
+                isPanelVisible = !isPanelVisible;
+                panel.classList.toggle('youbike面板隱藏', !isPanelVisible);
+            };
+
+            const title = document.createElement('div');
+            title.style.cssText = 'font-weight:bold; font-family:Arial,sans-serif;';
+            title.textContent = 'YouBike 2.0 單車站點';
+            panel.appendChild(title);
+
+            [
+                { label: '顯示單車圖標', type: 'checkbox', checked: showYouBikeMarkers2D, onchange: (c) => { showYouBikeMarkers2D = c; render2DYouBikeMarkers(map2D.getCenter().toJSON(), true); } },
+                { label: '顯示地名圖標', type: 'checkbox', checked: showMapIcons2D, onchange: (c) => { showMapIcons2D = c; map2D.setOptions({ styles: c ? null : MAP_STYLES_HIDE_ICONS }); } },
+                { label: `搜尋半徑：${filterRadiusMeters2D}m`, type: 'range', min: 500, max: 5000, value: filterRadiusMeters2D, oninput: (v, el) => { filterRadiusMeters2D = v; el.textContent = `搜尋半徑：${v}m`; }, onchange: () => render2DYouBikeMarkers(map2D.getCenter().toJSON(), true) },
+                { label: `標記大小：${markerSizePx2D}px`, type: 'range', min: 28, max: 72, value: markerSizePx2D, oninput: (v, el) => { markerSizePx2D = v; el.textContent = `標記大小：${v}px`; }, onchange: () => render2DYouBikeMarkers(map2D.getCenter().toJSON(), true) }
+            ].forEach(item => {
+                const group = document.createElement('div');
+                group.className = 'control-group';
+                const labelEl = document.createElement('label');
+                labelEl.textContent = item.label;
+                const inputEl = document.createElement('input');
+                Object.assign(inputEl, { type: item.type, min: item.min, max: item.max, value: item.value, checked: item.checked });
+                inputEl.oninput = () => item.oninput?.(inputEl.type === 'checkbox' ? inputEl.checked : parseInt(inputEl.value, 10), labelEl);
+                inputEl.onchange = () => item.onchange?.(inputEl.type === 'checkbox' ? inputEl.checked : parseInt(inputEl.value, 10));
+                group.append(labelEl, inputEl);
+                panel.appendChild(group);
+            });
+        }
+
+        // 🔧 優化：增加渲染節流和重複檢查（避免過度渲染）
+        let lastRenderCenter = null;        // 上次渲染的地圖中心
+        let isRendering = false;            // 渲染進行中標記
+        let renderRequestId = null;         // requestAnimationFrame ID
+        const MIN_RENDER_DISTANCE = 100;    // 地圖中心移動100公尺以上才重新渲染
+
+        function render2DYouBikeMarkers(center, forceRender = false) {
+            if (!Array.isArray(youbikeStationsCache) || !map2D) return;
+            if (!showYouBikeMarkers2D) { clear2DMarkers(); return; }
+
+            // 🔧 優化：檢查是否需要重新渲染（除非強制渲染）
+            if (!forceRender && lastRenderCenter) {
+                const moveDistance = haversineMeters(
+                    lastRenderCenter.lat, lastRenderCenter.lng,
+                    center.lat, center.lng
+                );
+                if (moveDistance < MIN_RENDER_DISTANCE) {
+                    console.log(`⏱️ 跳過 YouBike 渲染 - 移動距離: ${moveDistance.toFixed(0)}m < ${MIN_RENDER_DISTANCE}m`);
+                    return;
+                }
+            }
+
+            // 🔧 優化：防止重複渲染
+            if (isRendering) {
+                console.log('⏱️ YouBike 渲染進行中，跳過此次請求');
+                return;
+            }
+
+            // 🔧 優化：取消之前的渲染請求
+            if (renderRequestId) {
+                cancelAnimationFrame(renderRequestId);
+            }
+
+            // 🔧 優化：使用 requestAnimationFrame 提升性能
+            renderRequestId = requestAnimationFrame(() => {
+                performYouBikeRender(center);
+            });
+        }
+
+        function performYouBikeRender(center) {
+            isRendering = true;
+            console.log(`🔄 YouBike 渲染開始 - 中心: ${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}`);
+
+            const startTime = performance.now();
+            const within = youbikeStationsCache.filter(st => 
+                haversineMeters(center.lat, center.lng, st.lat, st.lng) <= filterRadiusMeters2D
+            );
+
+            const toDelete = new Set(map2DMarkers.keys());
+            let updatedCount = 0;
+            let createdCount = 0;
+
+            within.forEach(st => {
+                const icon = buildBikeIcon(statusColorForStation(st), markerSizePx2D);
+                if (map2DMarkers.has(st.id)) {
+                    const mk = map2DMarkers.get(st.id);
+                    mk.setIcon(icon);
+                    mk.setPosition({ lat: st.lat, lng: st.lng });
+                    updatedCount++;
+                } else {
+                    const mk = new google.maps.Marker({ 
+                        position: { lat: st.lat, lng: st.lng }, 
+                        map: map2D, 
+                        title: `${st.name}｜借:${st.bikes} 還:${st.docks}`, 
+                        icon 
+                    });
+                    mk.addListener('click', () => {
+                        const { statusSymbol, statusText } = getStationStatus(st);
+
+                        // 使用新的距離和時間計算函數
+                        const distanceInfo = calculateDistanceAndTime(st);
+
+                        infoWindow2D.setContent(`<div style="font-family:Arial, sans-serif; min-width: 240px;">
+                          <div style="font-size:14px;color:#666;margin-bottom:4px;">站號: ${st.id}</div>
+                          <div style="font-weight:700;font-size:18px;margin-bottom:8px;color:#111;">${st.name}</div>
+                          <div style="font-size:14px;margin-bottom:8px;color:#333;">狀態: ${statusSymbol} ${statusText}</div>
+                          ${distanceInfo}
+                          <div style="font-size:14px;line-height:1.5;">
+                            <div>🚲 可借車輛：${st.bikes}</div>
+                            <div>🅿️ 可還車位：${st.docks}</div>
+                            <div>📊 總車位數：${st.totalSlots}</div>
+                            <div>⚡ 電動車：${st.electricBikes}</div>
+                          </div>
+                        </div>`);
+                        infoWindow2D.open({ map: map2D, anchor: mk, shouldFocus: false });
+                    });
+                    map2DMarkers.set(st.id, mk);
+                    createdCount++;
+                }
+                toDelete.delete(st.id);
+            });
+
+            // 批量刪除超出範圍的標記
+            let deletedCount = 0;
+            for (const id of toDelete) {
+                map2DMarkers.get(id)?.setMap(null);
+                map2DMarkers.delete(id);
+                deletedCount++;
+            }
+
+            const endTime = performance.now();
+            const renderTime = endTime - startTime;
+            
+            console.log(`✅ YouBike 渲染完成 - 用時: ${renderTime.toFixed(1)}ms, 創建: ${createdCount}, 更新: ${updatedCount}, 刪除: ${deletedCount}, 總數: ${within.length}`);
+            
+            lastRenderCenter = { lat: center.lat, lng: center.lng };
+            isRendering = false;
+            renderRequestId = null;
+        }
+
+        function clear2DMarkers() {
+            for (const mk of map2DMarkers.values()) mk.setMap(null);
+            map2DMarkers.clear();
+        }
+
+        function getStationStatus(st) {
+            if (!st.isActive) return { statusSymbol: '🔴', statusText: '維護中' };
+            if (st.bikes === 0) return { statusSymbol: '🟡', statusText: '無車可借' };
+            if (st.docks === 0) return { statusSymbol: '🟡', statusText: '無位可還' };
+            if (st.bikes <= 2 || st.docks <= 2) return { statusSymbol: '🟠', statusText: '車位不足' };
+            return { statusSymbol: '🟢', statusText: '正常運作' };
+        }
+
+        function statusColorForStation(st) {
+            const status = getStationStatus(st).statusSymbol;
+            if (status === '🔴') return '#d93025';
+            if (status === '🟡') return '#fbbc04';
+            if (status === '🟠') return '#f29900';
+            return '#34a853';
+        }
+
+        // --- YouBike 圖標建構：台中特色設計 ---
+        function buildBikeIcon(color, sizePx) {
+            const s = Math.max(28, Math.min(72, sizePx));
+            const stroke = '#0f172a';          // 黑色邊框
+            const halo = '#ffffff';            // 白色光暈
+            const wheelColor = color;          // 輪胎用狀態顏色（綠/黃/橙/紅）
+            const wheelRim = '#FFD700';        // 黃色輪框（台中 YouBike 特色）
+            const frameBlack = '#0f172a';      // 黑色骨架
+            const frameOutline = '#FFFFFF';    // 白色外框（1px 極細）
+            const seat = '#111827';            // 黑色車座
+            const basket = '#FFD700';          // 黃色置物盒
+
+            // SVG 圖標：台中 YouBike 2.0 造型
+            const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns='http://www.w3.org/2000/svg' width='${s}' height='${s}' viewBox='0 0 32 32'>
+  <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+    <feDropShadow dx="1" dy="1" stdDeviation="1.5" flood-color="#000000" flood-opacity="0.4"/>
+  </filter>
+  <!-- 外圈白暈（提升可見度） -->
+  <g fill='${halo}' stroke='${halo}' stroke-width='4' opacity='0.9' filter="url(#shadow)">
+    <circle cx='9' cy='22' r='7'/>
+    <circle cx='23' cy='22' r='7'/>
+  </g>
+  <!-- 車輪（狀態色填充：綠=正常，黃=無車/位，橙=不足，紅=維護）-->
+  <g fill='${wheelColor}' stroke='${stroke}' stroke-width='1.2' filter="url(#shadow)">
+    <circle cx='9' cy='22' r='6'/>
+    <circle cx='23' cy='22' r='6'/>
+  </g>
+  <!-- 黃色輪框（台中 YouBike 特色） -->
+  <g fill='none' stroke='${wheelRim}' stroke-width='2.5' opacity='0.9'>
+    <circle cx='9' cy='22' r='5'/>
+    <circle cx='23' cy='22' r='5'/>
+  </g>
+  <!-- 黑色車架 -->
+  <g fill='none' stroke='${frameBlack}' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' filter="url(#shadow)">
+    <path d='M9 22l6-10h6l6 10' />
+    <path d='M15 12l3 7M12 16h6' />
+  </g>
+  <!-- 車架白色極細外框（1px，增加對比） -->
+  <g fill='none' stroke='${frameOutline}' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'>
+    <path d='M9 22l6-10h6l6 10' />
+    <path d='M15 12l3 7M12 16h6' />
+  </g>
+  <!-- 前置物盒（台中 YouBike 特色） -->
+  <g filter="url(#shadow)">
+    <rect x='25' y='11' width='5' height='4' rx='0.8' fill='${basket}' stroke='${stroke}' stroke-width='0.8' />
+    <line x1='25' y1='13' x2='30' y2='13' stroke='${stroke}' stroke-width='0.5' />
+  </g>
+  <!-- 車座 -->
+  <g fill='${seat}' stroke='${stroke}' stroke-width='1.2' filter="url(#shadow)">
+    <rect x='14.5' y='9' width='4' height='1.6' rx='0.6' />
+  </g>
+</svg>`;
+            const url = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+            return {
+                url,
+                scaledSize: new google.maps.Size(s, s),
+                anchor: new google.maps.Point(s/2, s/2)
+            };
+        }
+
+        // 確保 DOM 載入完成後再初始化
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            // DOM 已經載入完成
+            init();
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,199 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
+
+// 僅在非 web 平台導入 dart:io（用於 TLS 容錯）
+import 'dart:io' show HttpClient, SecurityContext;
+
+// 創建支援 TLS 容錯的 HTTP client（開發用）
+http.Client _createHttpClient() {
+  if (kIsWeb) {
+    return http.Client();
+  }
+  
+  // 非 web 平台：為開發環境允許自簽證書
+  final httpClient = HttpClient();
+  httpClient.badCertificateCallback = (cert, host, port) {
+    debugPrint('⚠️ TLS 警告：$host:$port 使用自簽或無效憑證，開發模式已略過驗證');
+    // 在開發/除錯時返回 true 允許連線；生產環境應返回 false
+    return kDebugMode;
+  };
+  
+  return http.IOClient(httpClient);
+}
+
+// 1. 完整還原您的資料模型
+class YouBikeStation {
+  final String id;
+  final String name;
+  final String address;
+  final double lat;
+  final double lng;
+  final int bikes;
+  final int docks;
+  final bool isActive;
+  final int electricBikes; // 還原：電輔車數量
+  final String lastUpdate; // 還原：最後更新時間
+  double distance;
+  int walkTime;            // 還原：步行時間
+
+  YouBikeStation({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.lat,
+    required this.lng,
+    required this.bikes,
+    required this.docks,
+    required this.isActive,
+    this.electricBikes = 0,
+    this.lastUpdate = '',
+    this.distance = 0,
+    this.walkTime = 0,
+  });
+
+  // 保留給本地 JSON 備援使用的解析邏輯
+  factory YouBikeStation.fromJson(Map<String, dynamic> json) {
+    return YouBikeStation(
+      id: json['sno']?.toString() ?? '',
+      name: (json['sna']?.toString() ?? '').replaceFirst(RegExp(r'^YouBike2\.0[_\s-]*'), ''),
+      address: json['ar']?.toString() ?? '',
+      lat: double.tryParse(json['lat']?.toString() ?? '0') ?? 0,
+      lng: double.tryParse(json['lng']?.toString() ?? '0') ?? 0,
+      bikes: int.tryParse(json['sbi']?.toString() ?? '0') ?? 0,
+      docks: int.tryParse(json['bemp']?.toString() ?? '0') ?? 0,
+      isActive: (json['act'] == 1 || json['act'] == '1' || json['act'] == true),
+      electricBikes: int.tryParse(json['sbi_detail']?['eyb']?.toString() ?? '0') ?? 0,
+      lastUpdate: json['mday']?.toString() ?? '',
+    );
+  }
+}
+
+class YouBikeService {
+  final String clientId = 'mtc98tw-2489a077-266b-405b';
+  final String clientSecret = '470bbd26-ca14-4a30-95d7-431ce5dc66e3';
+  String _accessToken = '';
+
+  static const String _tdxStationUrl = 'https://tdx.transportdata.tw/api/basic/v2/Bike/Station/City/Taichung?\$format=JSON';
+  static const String _tdxAvailabilityUrl = 'https://tdx.transportdata.tw/api/basic/v2/Bike/Availability/City/Taichung?\$format=JSON';
+
+  Future<bool> _ensureToken() async {
+    if (_accessToken.isNotEmpty) return true;
+    
+    try {
+      final tokenUrl = Uri.parse('https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token');
+      final client = _createHttpClient();
+      final response = await client.post(
+        tokenUrl,
+        headers: {'content-type': 'application/x-www-form-urlencoded'},
+        body: {
+          'grant_type': 'client_credentials',
+          'client_id': clientId,
+          'client_secret': clientSecret,
+        },
+      ).timeout(const Duration(seconds: 5));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        _accessToken = data['access_token'];
+        client.close();
+        debugPrint('✅ 已取得 TDX 訪問令牌');
+        return true;
+      } else {
+        debugPrint('⚠️ TDX 授權回傳 ${response.statusCode}');
+      }
+      client.close();
+    } catch (e) {
+      debugPrint('❌ 取得 TDX 令牌失敗: $e');
+    }
+    return false;
+  }
+
+  Future<List<YouBikeStation>> fetchStations({required double centerLat, required double centerLng, double radiusInMeters = 1000}) async {
+    List<YouBikeStation> allStations = [];
+    bool tdxSuccess = false;
+
+    // 1. 嘗試透過 TDX API 獲取資料
+    if (await _ensureToken()) {
+      try {
+        final responses = await Future.wait([
+          http.get(Uri.parse(_tdxStationUrl), headers: {'authorization': 'Bearer $_accessToken'}).timeout(const Duration(seconds: 8)),
+          http.get(Uri.parse(_tdxAvailabilityUrl), headers: {'authorization': 'Bearer $_accessToken'}).timeout(const Duration(seconds: 8)),
+        ]);
+
+        if (responses[0].statusCode == 200 && responses[1].statusCode == 200) {
+          final List<dynamic> stationData = json.decode(utf8.decode(responses[0].bodyBytes));
+          final List<dynamic> availData = json.decode(utf8.decode(responses[1].bodyBytes));
+
+          final Map<String, dynamic> availMap = {
+            for (var item in availData) item['StationUID']?.toString() ?? '': item
+          };
+
+          for (var sJson in stationData) {
+            final uid = sJson['StationUID']?.toString() ?? '';
+            final aJson = availMap[uid] ?? {}; 
+            final bool isActive = (aJson['ServiceStatus'] == 1);
+
+            if (isActive) {
+              allStations.add(YouBikeStation(
+                id: uid,
+                name: (sJson['StationName']?['Zh_tw']?.toString() ?? '').replaceFirst(RegExp(r'^YouBike2\.0[_\s-]*'), ''),
+                address: sJson['StationAddress']?['Zh_tw']?.toString() ?? '',
+                lat: double.tryParse(sJson['StationPosition']?['PositionLat']?.toString() ?? '0') ?? 0,
+                lng: double.tryParse(sJson['StationPosition']?['PositionLon']?.toString() ?? '0') ?? 0,
+                bikes: int.tryParse(aJson['AvailableRentBikes']?.toString() ?? '0') ?? 0,
+                docks: int.tryParse(aJson['AvailableReturnBikes']?.toString() ?? '0') ?? 0,
+                isActive: isActive,
+                electricBikes: int.tryParse(aJson['AvailableRentBikesDetail']?['ElectricBikes']?.toString() ?? '0') ?? 0,
+                lastUpdate: aJson['UpdateTime']?.toString() ?? '',
+              ));
+            }
+          }
+          tdxSuccess = true;
+        }
+      } catch (e) {
+        debugPrint('❌ TDX API 抓取失敗: $e');
+      }
+    }
+
+    // 2. 還原：如果網路斷線或 TDX 異常，載入本地 JSON 備援
+    if (!tdxSuccess || allStations.isEmpty) {
+      try {
+        debugPrint('📦 嘗試載入本地備援資料...');
+        final String localData = await rootBundle.loadString('assets/taichung.json');
+        final dynamic decoded = json.decode(localData);
+        final List<dynamic> data = (decoded is Map && decoded.containsKey('retVal')) ? decoded['retVal'] : (decoded is List ? decoded : []);
+        allStations.addAll(data.map((json) => YouBikeStation.fromJson(json)));
+      } catch (e) {
+        debugPrint('❌ 本地備援載入失敗: $e');
+      }
+    }
+
+    return _filterByDistance(allStations, centerLat, centerLng, radiusInMeters);
+  }
+
+  List<YouBikeStation> _filterByDistance(List<YouBikeStation> stations, double lat, double lng, double radius) {
+    for (var s in stations) {
+      s.distance = _calculateDistance(lat, lng, s.lat, s.lng);
+      s.walkTime = (s.distance / 75).ceil(); // 還原：計算步行時間
+    }
+
+    stations.sort((a, b) => a.distance.compareTo(b.distance));
+    final filtered = stations.where((s) => s.distance <= radius).toList();
+
+    if (filtered.isEmpty && stations.isNotEmpty) {
+      return stations.take(50).toList();
+    }
+    return filtered;
+  }
+
+  double _calculateDistance(double lat1, double lng1, double lat2, double lng2) {
+    const double p = 0.017453292519943295;
+    final double a = 0.5 - cos((lat2 - lat1) * p) / 2 +
+        cos(lat1 * p) * cos(lat2 * p) *
+            (1 - cos((lng2 - lng1) * p)) / 2;
+    return 12742 * asin(sqrt(a)) * 1000;
+  }
+}
