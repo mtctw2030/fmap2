@@ -4,23 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 
-/// 支援 YouBike 的城市定義
-class YouBikeCity {
-  final String code;
-  final String nameZh;
-  final double centerLat;
-  final double centerLng;
-  final double maxKm;
-
-  const YouBikeCity({
-    required this.code,
-    required this.nameZh,
-    required this.centerLat,
-    required this.centerLng,
-    required this.maxKm,
-  });
-}
-
 /// 查詢附近站點的結果
 class FetchStationsResult {
   final List<YouBikeStation> stations;
@@ -63,6 +46,38 @@ class YouBikeStation {
     this.walkTime = 0,
   });
 
+  /// 解析官方全台 YouBike 2.0 JSON (`apis.youbike.com.tw/json/station-yb2.json`)
+  factory YouBikeStation.fromYouBikeOfficialJson(Map<String, dynamic> json) {
+    final district = json['district_tw']?.toString().trim() ?? '';
+    final rawAddr = json['address_tw']?.toString().trim() ?? '';
+    final fullAddress =
+        (district.isNotEmpty && !rawAddr.startsWith(district))
+            ? '$district $rawAddr'.trim()
+            : rawAddr;
+
+    final detail = json['available_spaces_detail'];
+    final eyb = (detail is Map)
+        ? (int.tryParse(detail['eyb']?.toString() ?? '0') ?? 0)
+        : 0;
+
+    return YouBikeStation(
+      id: json['station_no']?.toString() ?? '',
+      name: (json['name_tw']?.toString() ?? '')
+          .replaceFirst(RegExp(r'^YouBike2\.0[_\s-]*'), ''),
+      address: fullAddress,
+      lat: double.tryParse(json['lat']?.toString() ?? '0') ?? 0,
+      lng: double.tryParse(json['lng']?.toString() ?? '0') ?? 0,
+      bikes: int.tryParse(json['available_spaces']?.toString() ?? '0') ?? 0,
+      docks: int.tryParse(json['empty_spaces']?.toString() ?? '0') ?? 0,
+      isActive: (json['status'] == 1 || json['status'] == '1'),
+      electricBikes: eyb,
+      lastUpdate: json['updated_at']?.toString() ??
+          json['time']?.toString() ??
+          '',
+    );
+  }
+
+  /// 解析本地離線備援 JSON (`assets/taichung.json`)
   factory YouBikeStation.fromJson(Map<String, dynamic> json) {
     return YouBikeStation(
       id: json['sno']?.toString() ?? '',
@@ -82,184 +97,73 @@ class YouBikeStation {
   }
 }
 
-class _CityCacheEntry {
-  final List<YouBikeStation> stations;
-  final DateTime fetchedAt;
-
-  const _CityCacheEntry({
-    required this.stations,
-    required this.fetchedAt,
-  });
-}
-
 class YouBikeService {
-  final String clientId = 'mtc98tw-2489a077-266b-405b';
-  final String clientSecret = '470bbd26-ca14-4a30-95d7-431ce5dc66e3';
-  String _accessToken = '';
+  /// 官方全台 YouBike 2.0 / 2.0E 即時站點 API（支援 Web CORS、無需 Token）
+  static const String _officialAllTaiwanUrl =
+      'https://apis.youbike.com.tw/json/station-yb2.json';
 
-  final Map<String, _CityCacheEntry> _cityCache = {};
   static const Duration _cacheTtl = Duration(seconds: 30);
 
-  /// 全台有提供 YouBike（TDX 公共自行車）的主要縣市
-  static const List<YouBikeCity> _youBikeCities = [
-    YouBikeCity(code: 'Taipei', nameZh: '台北市', centerLat: 25.0330, centerLng: 121.5654, maxKm: 25),
-    YouBikeCity(code: 'NewTaipei', nameZh: '新北市', centerLat: 25.0120, centerLng: 121.4654, maxKm: 55),
-    YouBikeCity(code: 'Taoyuan', nameZh: '桃園市', centerLat: 24.9936, centerLng: 121.3010, maxKm: 45),
-    YouBikeCity(code: 'Hsinchu', nameZh: '新竹市', centerLat: 24.8138, centerLng: 120.9675, maxKm: 25),
-    YouBikeCity(code: 'HsinchuCounty', nameZh: '新竹縣', centerLat: 24.8387, centerLng: 121.0177, maxKm: 45),
-    YouBikeCity(code: 'MiaoliCounty', nameZh: '苗栗縣', centerLat: 24.5602, centerLng: 120.8214, maxKm: 45),
-    YouBikeCity(code: 'Taichung', nameZh: '台中市', centerLat: 24.1477, centerLng: 120.6736, maxKm: 55),
-    YouBikeCity(code: 'Chiayi', nameZh: '嘉義市', centerLat: 23.4801, centerLng: 120.4491, maxKm: 25),
-    YouBikeCity(code: 'ChiayiCounty', nameZh: '嘉義縣', centerLat: 23.4518, centerLng: 120.2555, maxKm: 50),
-    YouBikeCity(code: 'Tainan', nameZh: '台南市', centerLat: 22.9997, centerLng: 120.2270, maxKm: 50),
-    YouBikeCity(code: 'Kaohsiung', nameZh: '高雄市', centerLat: 22.6273, centerLng: 120.3014, maxKm: 55),
-    YouBikeCity(code: 'PingtungCounty', nameZh: '屏東縣', centerLat: 22.6762, centerLng: 120.4929, maxKm: 55),
-    YouBikeCity(code: 'TaitungCounty', nameZh: '台東縣', centerLat: 22.7583, centerLng: 121.1444, maxKm: 55),
-  ];
+  List<YouBikeStation>? _allStationsCache;
+  DateTime? _cacheFetchedAt;
 
-  Future<bool> _ensureToken() async {
-    if (_accessToken.isNotEmpty) return true;
+  Future<List<YouBikeStation>> _loadAllTaiwanStations() async {
+    if (_allStationsCache != null &&
+        _cacheFetchedAt != null &&
+        DateTime.now().difference(_cacheFetchedAt!) < _cacheTtl) {
+      return _allStationsCache!;
+    }
 
+    // 1. 優先讀取官方全台 YouBike 2.0 即時 API（跨 Web / iOS / Android 一致可用）
     try {
-      final tokenUrl = Uri.parse(
-        'https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token',
-      );
-      final response = await http.post(
-        tokenUrl,
-        headers: {'content-type': 'application/x-www-form-urlencoded'},
-        body: {
-          'grant_type': 'client_credentials',
-          'client_id': clientId,
-          'client_secret': clientSecret,
-        },
-      ).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(Uri.parse(_officialAllTaiwanUrl))
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        _accessToken = data['access_token'];
-        return true;
-      }
-    } catch (e) {
-      debugPrint('❌ 取得 Token 發生錯誤: $e');
-    }
-    return false;
-  }
-
-  List<YouBikeCity> _findNearbyCities(double lat, double lng) {
-    final matches = <MapEntry<YouBikeCity, double>>[];
-    for (final city in _youBikeCities) {
-      final distKm = _calculateDistance(lat, lng, city.centerLat, city.centerLng) / 1000.0;
-      if (distKm <= city.maxKm) {
-        matches.add(MapEntry(city, distKm));
-      }
-    }
-    matches.sort((a, b) => a.value.compareTo(b.value));
-    // 最多同時查詢距離最近的 2 個城市（例如雙北或新竹縣市交界）
-    return matches.take(2).map((e) => e.key).toList();
-  }
-
-  Future<List<YouBikeStation>> _fetchCityStations(YouBikeCity city) async {
-    final cached = _cityCache[city.code];
-    if (cached != null && DateTime.now().difference(cached.fetchedAt) < _cacheTtl) {
-      return cached.stations;
-    }
-
-    final stations = <YouBikeStation>[];
-    bool tdxSuccess = false;
-
-    if (await _ensureToken()) {
-      try {
-        final stationUrl =
-            'https://tdx.transportdata.tw/api/basic/v2/Bike/Station/City/${city.code}?\$format=JSON';
-        final availUrl =
-            'https://tdx.transportdata.tw/api/basic/v2/Bike/Availability/City/${city.code}?\$format=JSON';
-
-        final responses = await Future.wait([
-          http
-              .get(Uri.parse(stationUrl),
-                  headers: {'authorization': 'Bearer $_accessToken'})
-              .timeout(const Duration(seconds: 8)),
-          http
-              .get(Uri.parse(availUrl),
-                  headers: {'authorization': 'Bearer $_accessToken'})
-              .timeout(const Duration(seconds: 8)),
-        ]);
-
-        if (responses[0].statusCode == 200 && responses[1].statusCode == 200) {
-          final List<dynamic> stationData =
-              json.decode(utf8.decode(responses[0].bodyBytes));
-          final List<dynamic> availData =
-              json.decode(utf8.decode(responses[1].bodyBytes));
-
-          final Map<String, dynamic> availMap = {
-            for (var item in availData)
-              item['StationUID']?.toString() ?? '': item
-          };
-
-          for (var sJson in stationData) {
-            final uid = sJson['StationUID']?.toString() ?? '';
-            final aJson = availMap[uid] ?? {};
-            final bool isActive = (aJson['ServiceStatus'] == 1);
-
-            if (isActive) {
-              stations.add(YouBikeStation(
-                id: uid,
-                name: (sJson['StationName']?['Zh_tw']?.toString() ?? '')
-                    .replaceFirst(RegExp(r'^YouBike2\.0[_\s-]*'), ''),
-                address: sJson['StationAddress']?['Zh_tw']?.toString() ?? '',
-                lat: double.tryParse(
-                        sJson['StationPosition']?['PositionLat']?.toString() ?? '0') ??
-                    0,
-                lng: double.tryParse(
-                        sJson['StationPosition']?['PositionLon']?.toString() ?? '0') ??
-                    0,
-                bikes: int.tryParse(
-                        aJson['AvailableRentBikes']?.toString() ?? '0') ??
-                    0,
-                docks: int.tryParse(
-                        aJson['AvailableReturnBikes']?.toString() ?? '0') ??
-                    0,
-                isActive: isActive,
-                electricBikes: int.tryParse(
-                        aJson['AvailableRentBikesDetail']?['ElectricBikes']
-                                ?.toString() ??
-                            '0') ??
-                    0,
-                lastUpdate: aJson['UpdateTime']?.toString() ?? '',
-              ));
+        final List<dynamic> data =
+            json.decode(utf8.decode(response.bodyBytes));
+        final parsed = <YouBikeStation>[];
+        for (final item in data) {
+          if (item is Map<String, dynamic>) {
+            final station = YouBikeStation.fromYouBikeOfficialJson(item);
+            if (station.lat != 0 && station.lng != 0) {
+              parsed.add(station);
             }
           }
-          tdxSuccess = true;
         }
-      } catch (e) {
-        debugPrint('❌ TDX API (${city.code}) 抓取失敗: $e');
+        if (parsed.isNotEmpty) {
+          _allStationsCache = parsed;
+          _cacheFetchedAt = DateTime.now();
+          return parsed;
+        }
       }
+    } catch (e) {
+      debugPrint('❌ 官方全台 YouBike API 抓取失敗: $e');
     }
 
-    // 僅台中市保留本地 JSON 備援
-    if ((!tdxSuccess || stations.isEmpty) && city.code == 'Taichung') {
-      try {
-        debugPrint('📦 嘗試載入台中市本地備援資料...');
-        final String localData =
-            await rootBundle.loadString('assets/taichung.json');
-        final dynamic decoded = json.decode(localData);
-        final List<dynamic> data = (decoded is Map && decoded.containsKey('retVal'))
-            ? decoded['retVal']
-            : (decoded is List ? decoded : []);
-        stations.addAll(data.map((json) => YouBikeStation.fromJson(json)));
-      } catch (e) {
-        debugPrint('❌ 本地備援載入失敗: $e');
-      }
+    // 2. 若網路異常，回傳舊快取（若曾成功抓取過）
+    if (_allStationsCache != null && _allStationsCache!.isNotEmpty) {
+      return _allStationsCache!;
     }
 
-    if (stations.isNotEmpty) {
-      _cityCache[city.code] = _CityCacheEntry(
-        stations: stations,
-        fetchedAt: DateTime.now(),
-      );
+    // 3. 最後備援：本地台中市離線資料
+    try {
+      debugPrint('📦 嘗試載入本地備援資料...');
+      final String localData =
+          await rootBundle.loadString('assets/taichung.json');
+      final dynamic decoded = json.decode(localData);
+      final List<dynamic> data = (decoded is Map && decoded.containsKey('retVal'))
+          ? decoded['retVal']
+          : (decoded is List ? decoded : []);
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(YouBikeStation.fromJson)
+          .toList();
+    } catch (e) {
+      debugPrint('❌ 本地備援載入失敗: $e');
+      return const [];
     }
-
-    return stations;
   }
 
   Future<FetchStationsResult> fetchStations({
@@ -267,41 +171,32 @@ class YouBikeService {
     required double centerLng,
     double radiusInMeters = 1000,
   }) async {
-    final targetCities = _findNearbyCities(centerLat, centerLng);
-    if (targetCities.isEmpty) {
-      return const FetchStationsResult(
-        stations: [],
-        hasServiceInRegion: false,
-        message: '目前該地區沒有 YouBike 服務',
-      );
-    }
-
-    final cityResults = await Future.wait(
-      targetCities.map(_fetchCityStations),
-    );
-    final allStations = <YouBikeStation>[
-      for (final list in cityResults) ...list,
-    ];
-
+    final allStations = await _loadAllTaiwanStations();
     if (allStations.isEmpty) {
       return const FetchStationsResult(
         stations: [],
         hasServiceInRegion: false,
-        message: '目前該地區沒有 YouBike 站點資訊',
+        message: '目前無法取得 YouBike 站點資料，請稍後再試',
       );
     }
 
-    for (var s in allStations) {
-      s.distance = _calculateDistance(centerLat, centerLng, s.lat, s.lng);
-      s.walkTime = (s.distance / 75).ceil();
+    final nearby = <YouBikeStation>[];
+    double minDistance = double.infinity;
+
+    for (final s in allStations) {
+      final dist = _calculateDistance(centerLat, centerLng, s.lat, s.lng);
+      if (dist < minDistance) {
+        minDistance = dist;
+      }
+      if (dist <= radiusInMeters) {
+        s.distance = dist;
+        s.walkTime = (dist / 75).ceil();
+        nearby.add(s);
+      }
     }
 
-    allStations.sort((a, b) => a.distance.compareTo(b.distance));
-    final nearby =
-        allStations.where((s) => s.distance <= radiusInMeters).take(60).toList();
-
     if (nearby.isEmpty) {
-      final hasWithin5Km = allStations.first.distance <= 5000;
+      final hasWithin5Km = minDistance <= 5000;
       return FetchStationsResult(
         stations: const [],
         hasServiceInRegion: hasWithin5Km,
@@ -311,8 +206,9 @@ class YouBikeService {
       );
     }
 
+    nearby.sort((a, b) => a.distance.compareTo(b.distance));
     return FetchStationsResult(
-      stations: nearby,
+      stations: nearby.take(60).toList(),
       hasServiceInRegion: true,
     );
   }
