@@ -316,63 +316,71 @@ class _NativeMapViewState extends State<NativeMapView> {
               ),
             ),
 
-          // 搜尋附近按鈕（未選取站點時顯示）
-          if (_selectedStation == null)
-            Positioned(
-              bottom: 30,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    if (!_isSupported) return;
-                    final controller = await _controller.future;
-                    final center = await controller.getVisibleRegion();
-                    final lat = (center.northeast.latitude + center.southwest.latitude) / 2;
-                    final lng = (center.northeast.longitude + center.southwest.longitude) / 2;
-                    _fetchUbikeStations(lat, lng);
-                  },
-                  icon: const Icon(Icons.search),
-                  label: Text(
-                    '🔍 搜尋此區域站點',
-                    style: GoogleFonts.notoSansTc(fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(40)),
-                    elevation: 8,
-                  ),
+          // 底部控制區：定位按鈕永遠排在站點卡片或搜尋按鈕上方，避免任何螢幕或字體大小下重疊
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 定位按鈕（固定在卡片／搜尋按鈕正上方右側，留出安全間距）
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16, bottom: 12),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FloatingActionButton(
+                          mini: true,
+                          onPressed: _determinePosition,
+                          backgroundColor: Colors.white,
+                          child: const Icon(Icons.my_location, color: Colors.blue),
+                        ),
+                      ),
+                    ),
+
+                    // 未選取站點時顯示搜尋按鈕；已選取時顯示站點詳細卡片
+                    if (_selectedStation == null)
+                      Center(
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            if (!_isSupported) return;
+                            final controller = await _controller.future;
+                            final center = await controller.getVisibleRegion();
+                            final lat = (center.northeast.latitude + center.southwest.latitude) / 2;
+                            final lng = (center.northeast.longitude + center.southwest.longitude) / 2;
+                            _fetchUbikeStations(lat, lng);
+                          },
+                          icon: const Icon(Icons.search),
+                          label: Text(
+                            '🔍 搜尋此區域站點',
+                            style: GoogleFonts.notoSansTc(fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.blue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(40)),
+                            elevation: 8,
+                          ),
+                        ),
+                      )
+                    else
+                      StationDetailCard(
+                        station: _selectedStation!,
+                        onClose: () {
+                          setState(() {
+                            _selectedStation = null;
+                          });
+                        },
+                      ),
+                  ],
                 ),
               ),
-            ),
-
-          // 點擊單車後顯示的詳細資訊卡片
-          if (_selectedStation != null)
-            Positioned(
-              bottom: 24,
-              left: 0,
-              right: 0,
-              child: StationDetailCard(
-                station: _selectedStation!,
-                onClose: () {
-                  setState(() {
-                    _selectedStation = null;
-                  });
-                },
-              ),
-            ),
-
-          // 定位按鈕
-          Positioned(
-            bottom: _selectedStation != null ? 275 : 110,
-            right: 15,
-            child: FloatingActionButton(
-              mini: true,
-              onPressed: _determinePosition,
-              backgroundColor: Colors.white,
-              child: const Icon(Icons.my_location, color: Colors.blue),
             ),
           ),
         ],
