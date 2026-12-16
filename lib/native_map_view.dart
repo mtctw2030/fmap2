@@ -10,7 +10,12 @@ import 'marker_helper.dart';
 import 'widgets/station_detail_card.dart';
 
 class NativeMapView extends StatefulWidget {
-  const NativeMapView({super.key});
+  final bool canRequestLocation;
+
+  const NativeMapView({
+    super.key,
+    this.canRequestLocation = true,
+  });
 
   @override
   State<NativeMapView> createState() => _NativeMapViewState();
@@ -26,6 +31,9 @@ class _NativeMapViewState extends State<NativeMapView> {
   bool _hasServiceInRegion = true;
   bool _isLoading = true;
   bool _isSupported = true;
+  bool _iconsReady = false;
+  bool _locationStarted = false;
+  bool _hasLocationPermission = false;
 
   // 圖標快取
   BitmapDescriptor? _iconGreen;
@@ -42,6 +50,7 @@ class _NativeMapViewState extends State<NativeMapView> {
   void initState() {
     super.initState();
     _initIcons().then((_) {
+      _iconsReady = true;
       // 檢查平台支援度
       if (!kIsWeb && Platform.isMacOS) {
         if (mounted) {
@@ -51,9 +60,23 @@ class _NativeMapViewState extends State<NativeMapView> {
           });
         }
       } else {
-        _determinePosition();
+        _maybeStartLocation();
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant NativeMapView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.canRequestLocation && widget.canRequestLocation) {
+      _maybeStartLocation();
+    }
+  }
+
+  void _maybeStartLocation() {
+    if (!_iconsReady || _locationStarted || !widget.canRequestLocation) return;
+    _locationStarted = true;
+    _determinePosition();
   }
 
   Future<void> _initIcons() async {
@@ -87,6 +110,12 @@ class _NativeMapViewState extends State<NativeMapView> {
     if (permission == LocationPermission.deniedForever) {
       if (mounted) setState(() => _isLoading = false);
       return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _hasLocationPermission = true;
+      });
     }
 
     final position = await Geolocator.getCurrentPosition().catchError((e) {
@@ -166,7 +195,7 @@ class _NativeMapViewState extends State<NativeMapView> {
             GoogleMap(
               mapType: MapType.normal,
               initialCameraPosition: _initialPosition,
-              myLocationEnabled: true,
+              myLocationEnabled: _hasLocationPermission,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               onMapCreated: (GoogleMapController controller) {

@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'l10n/app_localizations.dart';
 import 'native_map_view.dart';
 import 'config/maps_api_key.dart';
+import 'widgets/splash_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +41,11 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,
       ),
-      home: const NativeMapView(), // 切換到原生地圖
+      home: SplashScreenWrapper(
+        builder: (context, splashFinished) => NativeMapView(
+          canRequestLocation: splashFinished,
+        ),
+      ), // 啟動畫面（結束後再請求定位）+ 原生地圖
       
     );
   }
