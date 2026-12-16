@@ -1,4 +1,4 @@
-package com.mtc98.fmap2
+package com.mtc98.ubikemap
 
 import io.flutter.embedding.android.FlutterActivity
 
