@@ -50,10 +50,9 @@ class YouBikeStation {
   factory YouBikeStation.fromYouBikeOfficialJson(Map<String, dynamic> json) {
     final district = json['district_tw']?.toString().trim() ?? '';
     final rawAddr = json['address_tw']?.toString().trim() ?? '';
-    final fullAddress =
-        (district.isNotEmpty && !rawAddr.startsWith(district))
-            ? '$district $rawAddr'.trim()
-            : rawAddr;
+    final fullAddress = (district.isNotEmpty && !rawAddr.startsWith(district))
+        ? '$district $rawAddr'.trim()
+        : rawAddr;
 
     final detail = json['available_spaces_detail'];
     final eyb = (detail is Map)
@@ -62,8 +61,10 @@ class YouBikeStation {
 
     return YouBikeStation(
       id: json['station_no']?.toString() ?? '',
-      name: (json['name_tw']?.toString() ?? '')
-          .replaceFirst(RegExp(r'^YouBike2\.0[_\s-]*'), ''),
+      name: (json['name_tw']?.toString() ?? '').replaceFirst(
+        RegExp(r'^YouBike2\.0[_\s-]*'),
+        '',
+      ),
       address: fullAddress,
       lat: double.tryParse(json['lat']?.toString() ?? '0') ?? 0,
       lng: double.tryParse(json['lng']?.toString() ?? '0') ?? 0,
@@ -71,9 +72,8 @@ class YouBikeStation {
       docks: int.tryParse(json['empty_spaces']?.toString() ?? '0') ?? 0,
       isActive: (json['status'] == 1 || json['status'] == '1'),
       electricBikes: eyb,
-      lastUpdate: json['updated_at']?.toString() ??
-          json['time']?.toString() ??
-          '',
+      lastUpdate:
+          json['updated_at']?.toString() ?? json['time']?.toString() ?? '',
     );
   }
 
@@ -81,15 +81,16 @@ class YouBikeStation {
   factory YouBikeStation.fromJson(Map<String, dynamic> json) {
     return YouBikeStation(
       id: json['sno']?.toString() ?? '',
-      name: (json['sna']?.toString() ?? '')
-          .replaceFirst(RegExp(r'^YouBike2\.0[_\s-]*'), ''),
+      name: (json['sna']?.toString() ?? '').replaceFirst(
+        RegExp(r'^YouBike2\.0[_\s-]*'),
+        '',
+      ),
       address: json['ar']?.toString() ?? '',
       lat: double.tryParse(json['lat']?.toString() ?? '0') ?? 0,
       lng: double.tryParse(json['lng']?.toString() ?? '0') ?? 0,
       bikes: int.tryParse(json['sbi']?.toString() ?? '0') ?? 0,
       docks: int.tryParse(json['bemp']?.toString() ?? '0') ?? 0,
-      isActive:
-          (json['act'] == 1 || json['act'] == '1' || json['act'] == true),
+      isActive: (json['act'] == 1 || json['act'] == '1' || json['act'] == true),
       electricBikes:
           int.tryParse(json['sbi_detail']?['eyb']?.toString() ?? '0') ?? 0,
       lastUpdate: json['mday']?.toString() ?? '',
@@ -121,8 +122,7 @@ class YouBikeService {
           .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
-        final List<dynamic> data =
-            json.decode(utf8.decode(response.bodyBytes));
+        final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
         final parsed = <YouBikeStation>[];
         for (final item in data) {
           if (item is Map<String, dynamic>) {
@@ -150,10 +150,12 @@ class YouBikeService {
     // 3. 最後備援：本地台中市離線資料
     try {
       debugPrint('📦 嘗試載入本地備援資料...');
-      final String localData =
-          await rootBundle.loadString('assets/taichung.json');
+      final String localData = await rootBundle.loadString(
+        'assets/taichung.json',
+      );
       final dynamic decoded = json.decode(localData);
-      final List<dynamic> data = (decoded is Map && decoded.containsKey('retVal'))
+      final List<dynamic> data =
+          (decoded is Map && decoded.containsKey('retVal'))
           ? decoded['retVal']
           : (decoded is List ? decoded : []);
       return data
@@ -213,9 +215,80 @@ class YouBikeService {
     );
   }
 
-  double _calculateDistance(double lat1, double lng1, double lat2, double lng2) {
+  /// 關鍵字搜尋全台站點：比對站名與地址，含「台／臺」正規化。
+  /// [centerLat]、[centerLng] 有提供時，順便算出距離與步行時間供資訊卡片顯示，
+  /// 並以距離由近到遠排序；未提供時以站名符合程度排序。
+  Future<List<YouBikeStation>> searchStationsByKeyword(
+    String keyword, {
+    double? centerLat,
+    double? centerLng,
+    int limit = 30,
+  }) async {
+    final String query = _normalizeForSearch(keyword);
+    if (query.isEmpty) return const [];
+
+    final allStations = await _loadAllTaiwanStations();
+    if (allStations.isEmpty) return const [];
+
+    // 每個站點給一個符合分數：站名開頭符合最高，其次站名包含，再其次地址包含
+    final scored = <({YouBikeStation station, int score})>[];
+    for (final station in allStations) {
+      final String name = _normalizeForSearch(station.name);
+      final String address = _normalizeForSearch(station.address);
+      int score = -1;
+      if (name.startsWith(query)) {
+        score = 3;
+      } else if (name.contains(query)) {
+        score = 2;
+      } else if (address.contains(query)) {
+        score = 1;
+      }
+      if (score < 0) continue;
+
+      // 有使用者位置時補上距離，資訊卡片才不會顯示 0 公尺
+      if (centerLat != null && centerLng != null) {
+        final double dist = _calculateDistance(
+          centerLat,
+          centerLng,
+          station.lat,
+          station.lng,
+        );
+        station.distance = dist;
+        station.walkTime = (dist / 75).ceil();
+      }
+      scored.add((station: station, score: score));
+    }
+
+    scored.sort((a, b) {
+      final int byScore = b.score.compareTo(a.score);
+      if (byScore != 0) return byScore;
+      if (centerLat != null && centerLng != null) {
+        return a.station.distance.compareTo(b.station.distance);
+      }
+      return a.station.name.compareTo(b.station.name);
+    });
+
+    return scored.take(limit).map((e) => e.station).toList();
+  }
+
+  /// 搜尋比對前的正規化：「臺」統一成「台」、去除空白、英文轉小寫，
+  /// 讓使用者打「台中車站」或「臺中車站」都找得到。
+  String _normalizeForSearch(String text) {
+    return text
+        .replaceAll('臺', '台')
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
+  }
+
+  double _calculateDistance(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
     const double p = 0.017453292519943295;
-    final double a = 0.5 -
+    final double a =
+        0.5 -
         cos((lat2 - lat1) * p) / 2 +
         cos(lat1 * p) * cos(lat2 * p) * (1 - cos((lng2 - lng1) * p)) / 2;
     return 12742 * asin(sqrt(a)) * 1000;
