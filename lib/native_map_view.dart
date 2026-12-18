@@ -6,11 +6,14 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'ubike_service.dart';
 import 'marker_helper.dart';
 import 'widgets/station_detail_card.dart';
 
 enum _MarkerSizeTier { small, medium, large }
+
+enum _StationFilter { all, hasBikes, hasElectric, hasDocks }
 
 class _StationIconSet {
   final BitmapDescriptor green;
@@ -46,6 +49,15 @@ class _NativeMapViewState extends State<NativeMapView> {
   double _currentZoom = 13.0;
   _MarkerSizeTier _currentSizeTier = _MarkerSizeTier.large;
 
+  // 快速篩選、我的收藏與單站即時更新狀態
+  static const String _prefFavoriteIdsKey = 'favorite_station_ids';
+  _StationFilter _activeFilter = _StationFilter.all;
+  Set<String> _favoriteIds = {};
+  List<YouBikeStation> _favoriteStations = [];
+  bool _showFavoritesList = false;
+  bool _isLoadingFavorites = false;
+  bool _isRefreshingStation = false;
+
   // 文字搜尋框相關狀態
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
@@ -74,6 +86,7 @@ class _NativeMapViewState extends State<NativeMapView> {
   @override
   void initState() {
     super.initState();
+    _loadFavoriteIds();
     _initIcons().then((_) {
       _iconsReady = true;
       // 檢查平台支援度
@@ -163,14 +176,256 @@ class _NativeMapViewState extends State<NativeMapView> {
     return tier;
   }
 
+  List<YouBikeStation> _filteredStations() {
+    switch (_activeFilter) {
+      case _StationFilter.all:
+        return _displayedStations;
+      case _StationFilter.hasBikes:
+        return _displayedStations
+            .where((s) => s.isActive && s.bikes > 0)
+            .toList();
+      case _StationFilter.hasElectric:
+        return _displayedStations
+            .where((s) => s.isActive && s.electricBikes > 0)
+            .toList();
+      case _StationFilter.hasDocks:
+        return _displayedStations
+            .where((s) => s.isActive && s.docks > 0)
+            .toList();
+    }
+  }
+
+  void _rebuildMarkers() {
+    final visible = _filteredStations();
+    _currentSizeTier = _resolveSizeTier(visible.length, _currentZoom);
+    _markers = visible.map(_buildMarker).toSet();
+  }
+
   void _refreshMarkersForZoom() {
-    if (_displayedStations.isEmpty) return;
-    final nextTier = _resolveSizeTier(_displayedStations.length, _currentZoom);
+    final visible = _filteredStations();
+    if (visible.isEmpty) return;
+    final nextTier = _resolveSizeTier(visible.length, _currentZoom);
     if (nextTier == _currentSizeTier) return;
     setState(() {
       _currentSizeTier = nextTier;
-      _markers = _displayedStations.map(_buildMarker).toSet();
+      _markers = visible.map(_buildMarker).toSet();
     });
+  }
+
+  Future<void> _loadFavoriteIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_prefFavoriteIdsKey) ?? const [];
+      if (mounted) {
+        setState(() {
+          _favoriteIds = saved.toSet();
+        });
+      }
+    } catch (e) {
+      debugPrint('讀取收藏站點失敗: $e');
+    }
+  }
+
+  Future<void> _toggleFavorite(YouBikeStation station) async {
+    final updated = Set<String>.from(_favoriteIds);
+    if (updated.contains(station.id)) {
+      updated.remove(station.id);
+    } else {
+      updated.add(station.id);
+    }
+    setState(() {
+      _favoriteIds = updated;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefFavoriteIdsKey, updated.toList());
+    } catch (e) {
+      debugPrint('儲存收藏站點失敗: $e');
+    }
+    if (_showFavoritesList) {
+      await _openFavoritesList(forceRefresh: false);
+    }
+  }
+
+  Future<void> _openFavoritesList({bool forceRefresh = true}) async {
+    _searchFocusNode.unfocus();
+    setState(() {
+      _showSearchResults = false;
+      _showFavoritesList = true;
+      _isLoadingFavorites = true;
+    });
+    final list = await _ubikeService.fetchStationsByIds(
+      _favoriteIds,
+      centerLat: _lastKnownLat,
+      centerLng: _lastKnownLng,
+      forceRefresh: forceRefresh,
+    );
+    if (!mounted) return;
+    setState(() {
+      _favoriteStations = list;
+      _isLoadingFavorites = false;
+    });
+  }
+
+  Future<void> _refreshSelectedStation() async {
+    final current = _selectedStation;
+    if (current == null || _isRefreshingStation) return;
+    setState(() {
+      _isRefreshingStation = true;
+    });
+    final latest = await _ubikeService.fetchStationById(
+      current.id,
+      centerLat: _lastKnownLat,
+      centerLng: _lastKnownLng,
+      forceRefresh: true,
+    );
+    if (!mounted) return;
+    setState(() {
+      _isRefreshingStation = false;
+      if (latest != null) {
+        _selectedStation = latest;
+        _displayedStations = [
+          for (final s in _displayedStations)
+            if (s.id == latest.id) latest else s,
+        ];
+        if (!_displayedStations.any((s) => s.id == latest.id)) {
+          _displayedStations = [..._displayedStations, latest];
+        }
+        _rebuildMarkers();
+      }
+    });
+  }
+
+  void _showColorLegendDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'ℹ️ 單車圖示顏色說明',
+          style: GoogleFonts.notoSansTc(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildLegendRow(
+              const Color(0xFF34A853),
+              '🟢 綠色（正常充足）',
+              '可借車輛與可還空位皆大於 2',
+            ),
+            const SizedBox(height: 10),
+            _buildLegendRow(
+              const Color(0xFFF29900),
+              '🟠 橘色（偏少提醒）',
+              '可借車輛或可還空位僅剩 1～2 個',
+            ),
+            const SizedBox(height: 10),
+            _buildLegendRow(
+              const Color(0xFFFBBC04),
+              '🟡 黃色（無車可借）',
+              '目前無可借車輛，但仍有空位可還車',
+            ),
+            const SizedBox(height: 10),
+            _buildLegendRow(
+              const Color(0xFFD93025),
+              '🔴 紅色（滿位／暫停）',
+              '車位已滿無法還車，或站點暫停營運',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              '知道了',
+              style: GoogleFonts.notoSansTc(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendRow(Color color, String title, String subtitle) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          margin: const EdgeInsets.only(top: 4),
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF0F172A), width: 1),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.notoSansTc(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+              Text(
+                subtitle,
+                style: GoogleFonts.notoSansTc(
+                  fontSize: 12.5,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterPill({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    Color activeColor = const Color(0xFF2563EB),
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? activeColor : Colors.white.withAlpha(242),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? activeColor : const Color(0xFFCBD5E1),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withAlpha(20),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.notoSansTc(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : const Color(0xFF334155),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _determinePosition() async {
@@ -262,11 +517,7 @@ class _NativeMapViewState extends State<NativeMapView> {
       _statusMessage = result.message;
       _hasServiceInRegion = result.hasServiceInRegion;
       _displayedStations = result.stations;
-      _currentSizeTier = _resolveSizeTier(
-        _displayedStations.length,
-        _currentZoom,
-      );
-      _markers = _displayedStations.map(_buildMarker).toSet();
+      _rebuildMarkers();
     });
   }
 
@@ -335,16 +586,14 @@ class _NativeMapViewState extends State<NativeMapView> {
     _searchFocusNode.unfocus();
     setState(() {
       _showSearchResults = false;
+      _showFavoritesList = false;
       _statusMessage = null;
+      _activeFilter = _StationFilter.all;
       if (!_displayedStations.any((s) => s.id == station.id)) {
         _displayedStations = [..._displayedStations, station];
       }
       _currentZoom = 16.5;
-      _currentSizeTier = _resolveSizeTier(
-        _displayedStations.length,
-        _currentZoom,
-      );
-      _markers = _displayedStations.map(_buildMarker).toSet();
+      _rebuildMarkers();
       _selectedStation = station;
     });
 
@@ -407,10 +656,13 @@ class _NativeMapViewState extends State<NativeMapView> {
               onCameraIdle: _refreshMarkersForZoom,
               onTap: (_) {
                 _searchFocusNode.unfocus();
-                if (_selectedStation != null || _showSearchResults) {
+                if (_selectedStation != null ||
+                    _showSearchResults ||
+                    _showFavoritesList) {
                   setState(() {
                     _selectedStation = null;
                     _showSearchResults = false;
+                    _showFavoritesList = false;
                   });
                 }
               },
@@ -448,10 +700,13 @@ class _NativeMapViewState extends State<NativeMapView> {
               child: const Center(child: CircularProgressIndicator()),
             ),
 
-          // 無 YouBike 或無鄰近站點提示訊息（排在搜尋框下方，避免重疊）
-          if (_statusMessage != null && !_isLoading && !_showSearchResults)
+          // 無 YouBike 或無鄰近站點提示訊息（排在搜尋框與篩選列下方，避免重疊）
+          if (_statusMessage != null &&
+              !_isLoading &&
+              !_showSearchResults &&
+              !_showFavoritesList)
             Positioned(
-              top: 92,
+              top: 136,
               left: 16,
               right: 16,
               child: SafeArea(
@@ -599,6 +854,168 @@ class _NativeMapViewState extends State<NativeMapView> {
                           ),
                         ),
 
+                        // 快速篩選膠囊列（全部 / 有車 / 電輔車 / 有空位 / 我的收藏）
+                        const SizedBox(height: 8),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _buildFilterPill(
+                                label: '全部',
+                                selected:
+                                    !_showFavoritesList &&
+                                    _activeFilter == _StationFilter.all,
+                                onTap: () {
+                                  setState(() {
+                                    _showFavoritesList = false;
+                                    _activeFilter = _StationFilter.all;
+                                    _rebuildMarkers();
+                                  });
+                                },
+                              ),
+                              const SizedBox(width: 6),
+                              _buildFilterPill(
+                                label: '🚲 有車可借',
+                                selected:
+                                    !_showFavoritesList &&
+                                    _activeFilter == _StationFilter.hasBikes,
+                                activeColor: const Color(0xFF16A34A),
+                                onTap: () {
+                                  setState(() {
+                                    _showFavoritesList = false;
+                                    _activeFilter = _StationFilter.hasBikes;
+                                    _rebuildMarkers();
+                                  });
+                                },
+                              ),
+                              const SizedBox(width: 6),
+                              _buildFilterPill(
+                                label: '⚡ 電輔車',
+                                selected:
+                                    !_showFavoritesList &&
+                                    _activeFilter == _StationFilter.hasElectric,
+                                activeColor: const Color(0xFF0284C7),
+                                onTap: () {
+                                  setState(() {
+                                    _showFavoritesList = false;
+                                    _activeFilter = _StationFilter.hasElectric;
+                                    _rebuildMarkers();
+                                  });
+                                },
+                              ),
+                              const SizedBox(width: 6),
+                              _buildFilterPill(
+                                label: '🅿️ 有空位',
+                                selected:
+                                    !_showFavoritesList &&
+                                    _activeFilter == _StationFilter.hasDocks,
+                                activeColor: const Color(0xFF4F46E5),
+                                onTap: () {
+                                  setState(() {
+                                    _showFavoritesList = false;
+                                    _activeFilter = _StationFilter.hasDocks;
+                                    _rebuildMarkers();
+                                  });
+                                },
+                              ),
+                              const SizedBox(width: 6),
+                              _buildFilterPill(
+                                label: _favoriteIds.isEmpty
+                                    ? '⭐ 收藏'
+                                    : '⭐ 收藏 (${_favoriteIds.length})',
+                                selected: _showFavoritesList,
+                                activeColor: const Color(0xFFD97706),
+                                onTap: () {
+                                  if (_showFavoritesList) {
+                                    setState(() {
+                                      _showFavoritesList = false;
+                                    });
+                                  } else {
+                                    _openFavoritesList();
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // 我的收藏清單
+                        if (_showFavoritesList) ...[
+                          const SizedBox(height: 8),
+                          Material(
+                            elevation: 6,
+                            borderRadius: BorderRadius.circular(16),
+                            color: Colors.white,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight:
+                                    MediaQuery.of(context).size.height * 0.42,
+                              ),
+                              child: _isLoadingFavorites
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(20),
+                                      child: Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                                    )
+                                  : (_favoriteStations.isEmpty
+                                        ? Padding(
+                                            padding: const EdgeInsets.all(20),
+                                            child: Text(
+                                              '尚未收藏常用站點，點地圖上任一單車後按右上角 ⭐ 即可加入！',
+                                              style: GoogleFonts.notoSansTc(
+                                                color: const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          )
+                                        : ListView.separated(
+                                            shrinkWrap: true,
+                                            padding: EdgeInsets.zero,
+                                            itemCount: _favoriteStations.length,
+                                            separatorBuilder:
+                                                (context, index) =>
+                                                    const Divider(height: 1),
+                                            itemBuilder: (context, index) {
+                                              final station =
+                                                  _favoriteStations[index];
+                                              return ListTile(
+                                                leading: const Icon(
+                                                  Icons.star_rounded,
+                                                  color: Color(0xFFF59E0B),
+                                                ),
+                                                title: Text(
+                                                  station.name,
+                                                  style: GoogleFonts.notoSansTc(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                subtitle: Text(
+                                                  station.address,
+                                                  style: GoogleFonts.notoSansTc(
+                                                    fontSize: 12.5,
+                                                  ),
+                                                ),
+                                                trailing: Text(
+                                                  '🚲${station.bikes} ⚡${station.electricBikes} 🅿️${station.docks}',
+                                                  style: GoogleFonts.notoSansTc(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: const Color(
+                                                      0xFF334155,
+                                                    ),
+                                                  ),
+                                                ),
+                                                onTap: () =>
+                                                    _selectSearchResult(
+                                                      station,
+                                                    ),
+                                              );
+                                            },
+                                          )),
+                            ),
+                          ),
+                        ],
+
                         // 搜尋結果清單
                         if (_showSearchResults) ...[
                           const SizedBox(height: 8),
@@ -716,21 +1133,42 @@ class _NativeMapViewState extends State<NativeMapView> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 定位按鈕（固定在卡片／搜尋按鈕正上方右側，留出安全間距）
+                    // 右側浮動按鈕群：圖例說明 + 定位按鈕（固定在卡片／搜尋按鈕正上方右側，留出安全間距）
                     Padding(
                       padding: const EdgeInsets.only(right: 16, bottom: 12),
                       child: Align(
                         alignment: Alignment.centerRight,
-                        child: PointerInterceptor(
-                          child: FloatingActionButton(
-                            mini: true,
-                            onPressed: _determinePosition,
-                            backgroundColor: Colors.white,
-                            child: const Icon(
-                              Icons.my_location,
-                              color: Colors.blue,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PointerInterceptor(
+                              child: FloatingActionButton(
+                                heroTag: 'legend_btn',
+                                mini: true,
+                                tooltip: '圖示顏色說明',
+                                onPressed: _showColorLegendDialog,
+                                backgroundColor: Colors.white,
+                                child: const Icon(
+                                  Icons.info_outline_rounded,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            PointerInterceptor(
+                              child: FloatingActionButton(
+                                heroTag: 'locate_btn',
+                                mini: true,
+                                tooltip: '回到我的位置',
+                                onPressed: _determinePosition,
+                                backgroundColor: Colors.white,
+                                child: const Icon(
+                                  Icons.my_location,
+                                  color: Colors.blue,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -784,6 +1222,12 @@ class _NativeMapViewState extends State<NativeMapView> {
                       PointerInterceptor(
                         child: StationDetailCard(
                           station: _selectedStation!,
+                          isFavorite:
+                              _favoriteIds.contains(_selectedStation!.id),
+                          onToggleFavorite: () =>
+                              _toggleFavorite(_selectedStation!),
+                          isRefreshing: _isRefreshingStation,
+                          onRefresh: _refreshSelectedStation,
                           onClose: () {
                             setState(() {
                               _selectedStation = null;

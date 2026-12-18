@@ -108,8 +108,11 @@ class YouBikeService {
   List<YouBikeStation>? _allStationsCache;
   DateTime? _cacheFetchedAt;
 
-  Future<List<YouBikeStation>> _loadAllTaiwanStations() async {
-    if (_allStationsCache != null &&
+  Future<List<YouBikeStation>> _loadAllTaiwanStations({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh &&
+        _allStationsCache != null &&
         _cacheFetchedAt != null &&
         DateTime.now().difference(_cacheFetchedAt!) < _cacheTtl) {
       return _allStationsCache!;
@@ -269,6 +272,59 @@ class YouBikeService {
     });
 
     return scored.take(limit).map((e) => e.station).toList();
+  }
+
+  /// 依單一站點 ID 強制抓取最新即時車況（供卡片內「即時更新」使用）
+  Future<YouBikeStation?> fetchStationById(
+    String stationId, {
+    double? centerLat,
+    double? centerLng,
+    bool forceRefresh = true,
+  }) async {
+    final allStations = await _loadAllTaiwanStations(
+      forceRefresh: forceRefresh,
+    );
+    for (final s in allStations) {
+      if (s.id == stationId) {
+        if (centerLat != null && centerLng != null) {
+          final dist = _calculateDistance(centerLat, centerLng, s.lat, s.lng);
+          s.distance = dist;
+          s.walkTime = (dist / 75).ceil();
+        }
+        return s;
+      }
+    }
+    return null;
+  }
+
+  /// 依多筆站點 ID 取得最新站點資料（供「我的收藏」清單使用）
+  Future<List<YouBikeStation>> fetchStationsByIds(
+    Set<String> ids, {
+    double? centerLat,
+    double? centerLng,
+    bool forceRefresh = false,
+  }) async {
+    if (ids.isEmpty) return const [];
+    final allStations = await _loadAllTaiwanStations(
+      forceRefresh: forceRefresh,
+    );
+    final result = <YouBikeStation>[];
+    for (final s in allStations) {
+      if (ids.contains(s.id)) {
+        if (centerLat != null && centerLng != null) {
+          final dist = _calculateDistance(centerLat, centerLng, s.lat, s.lng);
+          s.distance = dist;
+          s.walkTime = (dist / 75).ceil();
+        }
+        result.add(s);
+      }
+    }
+    if (centerLat != null && centerLng != null) {
+      result.sort((a, b) => a.distance.compareTo(b.distance));
+    } else {
+      result.sort((a, b) => a.name.compareTo(b.name));
+    }
+    return result;
   }
 
   /// 搜尋比對前的正規化：「臺」統一成「台」、去除空白、英文轉小寫，

@@ -6,11 +6,19 @@ import '../ubike_service.dart';
 class StationDetailCard extends StatelessWidget {
   final YouBikeStation station;
   final VoidCallback onClose;
+  final bool isFavorite;
+  final VoidCallback? onToggleFavorite;
+  final bool isRefreshing;
+  final VoidCallback? onRefresh;
 
   const StationDetailCard({
     super.key,
     required this.station,
     required this.onClose,
+    this.isFavorite = false,
+    this.onToggleFavorite,
+    this.isRefreshing = false,
+    this.onRefresh,
   });
 
   @override
@@ -65,6 +73,25 @@ class StationDetailCard extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
+                    if (onToggleFavorite != null) ...[
+                      InkWell(
+                        onTap: onToggleFavorite,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            isFavorite
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            size: 24,
+                            color: isFavorite
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF94A3B8),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     InkWell(
                       onTap: onClose,
                       borderRadius: BorderRadius.circular(20),
@@ -163,12 +190,56 @@ class StationDetailCard extends StatelessWidget {
                   ],
                 ),
 
-                // 最後更新時間
-                if (updateTimeText.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Spacer(),
+                // 底部列：單站即時更新按鈕 + 資料更新時間
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (onRefresh != null)
+                      InkWell(
+                        onTap: isRefreshing ? null : onRefresh,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isRefreshing)
+                                const SizedBox(
+                                  width: 13,
+                                  height: 13,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF2563EB),
+                                  ),
+                                )
+                              else
+                                const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 15,
+                                  color: Color(0xFF2563EB),
+                                ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isRefreshing ? '更新中...' : '即時更新',
+                                style: GoogleFonts.notoSansTc(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF2563EB),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    if (updateTimeText.isNotEmpty)
                       Text(
                         '🕒 資料更新：$updateTimeText',
                         style: GoogleFonts.notoSansTc(
@@ -176,9 +247,8 @@ class StationDetailCard extends StatelessWidget {
                           color: const Color(0xFF64748B),
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ],
             ),
           ),
