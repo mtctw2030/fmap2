@@ -199,9 +199,9 @@ class _SplashScreenWrapperState extends State<SplashScreenWrapper>
                                   ),
                                   const SizedBox(height: 22),
 
-                                  // 主標題：Ubike 查詢 v1.1.0（紅色）
+                                  // 主標題：Ubike 查詢 v1.2.0（紅色）
                                   Text(
-                                    'Ubike 查詢 v1.1.0',
+                                    'Ubike 查詢 v1.2.0',
                                     style: GoogleFonts.notoSansTc(
                                       fontSize: 25,
                                       fontWeight: FontWeight.w800,

@@ -10,6 +10,22 @@ import 'ubike_service.dart';
 import 'marker_helper.dart';
 import 'widgets/station_detail_card.dart';
 
+enum _MarkerSizeTier { small, medium, large }
+
+class _StationIconSet {
+  final BitmapDescriptor green;
+  final BitmapDescriptor yellow;
+  final BitmapDescriptor orange;
+  final BitmapDescriptor red;
+
+  const _StationIconSet({
+    required this.green,
+    required this.yellow,
+    required this.orange,
+    required this.red,
+  });
+}
+
 class NativeMapView extends StatefulWidget {
   final bool canRequestLocation;
 
@@ -25,7 +41,10 @@ class _NativeMapViewState extends State<NativeMapView> {
   final YouBikeService _ubikeService = YouBikeService();
 
   Set<Marker> _markers = {};
+  List<YouBikeStation> _displayedStations = [];
   YouBikeStation? _selectedStation;
+  double _currentZoom = 13.0;
+  _MarkerSizeTier _currentSizeTier = _MarkerSizeTier.large;
 
   // 文字搜尋框相關狀態
   final TextEditingController _searchController = TextEditingController();
@@ -44,11 +63,8 @@ class _NativeMapViewState extends State<NativeMapView> {
   bool _locationStarted = false;
   bool _hasLocationPermission = false;
 
-  // 圖標快取
-  BitmapDescriptor? _iconGreen;
-  BitmapDescriptor? _iconYellow;
-  BitmapDescriptor? _iconOrange;
-  BitmapDescriptor? _iconRed;
+  // 三種尺寸（大 / 中 / 小）圖標快取
+  final Map<_MarkerSizeTier, _StationIconSet> _iconSets = {};
 
   static const CameraPosition _initialPosition = CameraPosition(
     target: LatLng(24.147736, 120.673648), // 台中市中心
@@ -97,12 +113,64 @@ class _NativeMapViewState extends State<NativeMapView> {
   }
 
   Future<void> _initIcons() async {
-    // 根據平台調整圖標大小，Web 需要大一點
-    final double size = kIsWeb ? 120.0 : 100.0;
-    _iconGreen = await MarkerHelper.getBikeIcon(const Color(0xFF34A853), size);
-    _iconYellow = await MarkerHelper.getBikeIcon(const Color(0xFFFBBC04), size);
-    _iconOrange = await MarkerHelper.getBikeIcon(const Color(0xFFF29900), size);
-    _iconRed = await MarkerHelper.getBikeIcon(const Color(0xFFD93025), size);
+    // 根據平台設定基準大小（大：100%、中：小 1/3 約 67%、小：小一半 50%）
+    final double baseSize = kIsWeb ? 120.0 : 100.0;
+    final sizes = <_MarkerSizeTier, double>{
+      _MarkerSizeTier.large: baseSize,
+      _MarkerSizeTier.medium: (baseSize * 2 / 3).roundToDouble(),
+      _MarkerSizeTier.small: (baseSize * 0.5).roundToDouble(),
+    };
+
+    for (final entry in sizes.entries) {
+      final double size = entry.value;
+      final icons = await Future.wait([
+        MarkerHelper.getBikeIcon(const Color(0xFF34A853), size),
+        MarkerHelper.getBikeIcon(const Color(0xFFFBBC04), size),
+        MarkerHelper.getBikeIcon(const Color(0xFFF29900), size),
+        MarkerHelper.getBikeIcon(const Color(0xFFD93025), size),
+      ]);
+      _iconSets[entry.key] = _StationIconSet(
+        green: icons[0],
+        yellow: icons[1],
+        orange: icons[2],
+        red: icons[3],
+      );
+    }
+  }
+
+  /// 混合策略：先依站點數量決定基準尺寸（1-9 原大小、10-25 小 1/3、26+ 小一半），
+  /// 再依使用者雙指縮放層級自動放大方便點擊。
+  _MarkerSizeTier _resolveSizeTier(int stationCount, double zoom) {
+    _MarkerSizeTier tier;
+    if (stationCount <= 9) {
+      tier = _MarkerSizeTier.large;
+    } else if (stationCount <= 25) {
+      tier = _MarkerSizeTier.medium;
+    } else {
+      tier = _MarkerSizeTier.small;
+    }
+
+    // 雙指放大看街口時逐步放大圖示，方便點擊
+    if (zoom >= 17.0) {
+      return _MarkerSizeTier.large;
+    }
+    if (zoom >= 15.8 && tier == _MarkerSizeTier.small) {
+      return _MarkerSizeTier.medium;
+    }
+    if (zoom < 13.5 && stationCount > 9) {
+      return _MarkerSizeTier.small;
+    }
+    return tier;
+  }
+
+  void _refreshMarkersForZoom() {
+    if (_displayedStations.isEmpty) return;
+    final nextTier = _resolveSizeTier(_displayedStations.length, _currentZoom);
+    if (nextTier == _currentSizeTier) return;
+    setState(() {
+      _currentSizeTier = nextTier;
+      _markers = _displayedStations.map(_buildMarker).toSet();
+    });
   }
 
   Future<void> _determinePosition() async {
@@ -164,12 +232,14 @@ class _NativeMapViewState extends State<NativeMapView> {
     }
 
     if (_isSupported) {
+      final double targetZoom = position.accuracy == 0 ? 13 : 16;
+      _currentZoom = targetZoom;
       final GoogleMapController controller = await _controller.future;
       controller.animateCamera(
         CameraUpdate.newCameraPosition(
           CameraPosition(
             target: LatLng(position.latitude, position.longitude),
-            zoom: position.accuracy == 0 ? 13 : 16,
+            zoom: targetZoom,
           ),
         ),
       );
@@ -191,7 +261,12 @@ class _NativeMapViewState extends State<NativeMapView> {
       _selectedStation = null;
       _statusMessage = result.message;
       _hasServiceInRegion = result.hasServiceInRegion;
-      _markers = result.stations.map(_buildMarker).toSet();
+      _displayedStations = result.stations;
+      _currentSizeTier = _resolveSizeTier(
+        _displayedStations.length,
+        _currentZoom,
+      );
+      _markers = _displayedStations.map(_buildMarker).toSet();
     });
   }
 
@@ -261,11 +336,15 @@ class _NativeMapViewState extends State<NativeMapView> {
     setState(() {
       _showSearchResults = false;
       _statusMessage = null;
-      // 該站可能不在目前地圖的 marker 集合裡，補上才看得到圖示
-      _markers = {
-        ..._markers.where((m) => m.markerId.value != station.id),
-        _buildMarker(station),
-      };
+      if (!_displayedStations.any((s) => s.id == station.id)) {
+        _displayedStations = [..._displayedStations, station];
+      }
+      _currentZoom = 16.5;
+      _currentSizeTier = _resolveSizeTier(
+        _displayedStations.length,
+        _currentZoom,
+      );
+      _markers = _displayedStations.map(_buildMarker).toSet();
       _selectedStation = station;
     });
 
@@ -273,7 +352,7 @@ class _NativeMapViewState extends State<NativeMapView> {
     final controller = await _controller.future;
     controller.animateCamera(
       CameraUpdate.newCameraPosition(
-        CameraPosition(target: LatLng(station.lat, station.lng), zoom: 16),
+        CameraPosition(target: LatLng(station.lat, station.lng), zoom: 16.5),
       ),
     );
   }
@@ -290,16 +369,19 @@ class _NativeMapViewState extends State<NativeMapView> {
   }
 
   BitmapDescriptor _getStationIcon(YouBikeStation s) {
+    final iconSet =
+        _iconSets[_currentSizeTier] ?? _iconSets[_MarkerSizeTier.large];
+    if (iconSet == null) return BitmapDescriptor.defaultMarker;
     if (!s.isActive || s.docks == 0) {
-      return _iconRed ?? BitmapDescriptor.defaultMarker;
+      return iconSet.red;
     }
     if (s.bikes == 0) {
-      return _iconYellow ?? BitmapDescriptor.defaultMarker;
+      return iconSet.yellow;
     }
     if (s.bikes <= 2 || s.docks <= 2) {
-      return _iconOrange ?? BitmapDescriptor.defaultMarker;
+      return iconSet.orange;
     }
-    return _iconGreen ?? BitmapDescriptor.defaultMarker;
+    return iconSet.green;
   }
 
   @override
@@ -319,6 +401,10 @@ class _NativeMapViewState extends State<NativeMapView> {
               onMapCreated: (GoogleMapController controller) {
                 _controller.complete(controller);
               },
+              onCameraMove: (CameraPosition position) {
+                _currentZoom = position.zoom;
+              },
+              onCameraIdle: _refreshMarkersForZoom,
               onTap: (_) {
                 _searchFocusNode.unfocus();
                 if (_selectedStation != null || _showSearchResults) {

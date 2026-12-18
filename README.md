@@ -105,6 +105,12 @@ flutter build web --release
 
 ## 📝 更新日誌
 
+### v1.2.0 (2026-12-18)
+- **全台關鍵字搜尋**：上方新增站點／地址關鍵字搜尋框（支援「台／臺」自動正規化與防抖查詢），點選結果自動飛往該站並開啟資訊卡片。
+- **單車圖示動態縮放（數量＋縮放混合策略）**：依站點密集度自動分 3 級（1～9 站原大小、10～25 站小 1/3、26 站以上小一半），雙指放大看街口時自動放大方便點擊。
+- **動態漸層透明啟動畫面**：加入 3.5 秒暖金黃動態漸層啟動畫面（含 `Ubike 查詢 v1.2.0`、`made by 梅問題 ©`），並延後定位授權請求避免遮擋啟動畫面。
+- **Web 與跨平台體驗優化**：加入 `pointer_interceptor` 解決 Web／LINE 內建瀏覽器點擊穿透問題；更換專屬 Ubike 網頁 Favicon 與 PWA 圖示；修正 Android 大字體下定位按鈕重疊問題與新版 Xcode iOS Pod 編譯問題。
+
 ### v1.1.0 (2026-12-15)
 - **Flutter 3.50.0 相容與零警告**：遷移至 `material_ui` 與 `cupertino_ui` 套件，排除自動生成本地化檔案過時警告，`flutter analyze` 達成 0 errors / 0 warnings。
 - **API Key 安全升級**：更新新版 Google Maps API Key，全面移除 Dart / iOS / Android / Web 原始碼中的明文金鑰，支援 `--dart-define=GOOGLE_MAPS_API_KEY` 注入。
