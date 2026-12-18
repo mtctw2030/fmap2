@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'ubike_service.dart';
 import 'marker_helper.dart';
 import 'widgets/station_detail_card.dart';
@@ -371,8 +372,9 @@ class _NativeMapViewState extends State<NativeMapView> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 460),
-                    child: Material(
-                      color: Colors.transparent,
+                    child: PointerInterceptor(
+                      child: Material(
+                        color: Colors.transparent,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -437,6 +439,7 @@ class _NativeMapViewState extends State<NativeMapView> {
                         ),
                       ),
                     ),
+                    ),
                   ),
                 ),
               ),
@@ -456,11 +459,12 @@ class _NativeMapViewState extends State<NativeMapView> {
                   heightFactor: 1,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Material(
-                          elevation: 6,
+                    child: PointerInterceptor(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Material(
+                            elevation: 6,
                           borderRadius: BorderRadius.circular(28),
                           color: Colors.white,
                           child: TextField(
@@ -588,6 +592,7 @@ class _NativeMapViewState extends State<NativeMapView> {
                         ],
                       ],
                     ),
+                    ),
                   ),
                 ),
               ),
@@ -599,14 +604,16 @@ class _NativeMapViewState extends State<NativeMapView> {
           // 遮罩排在底部控制區（卡片）之前，確保卡片永遠在最上層可操作。
           if (_selectedStation != null)
             Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  setState(() {
-                    _selectedStation = null;
-                  });
-                },
-                child: const ColoredBox(color: Colors.transparent),
+              child: PointerInterceptor(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    setState(() {
+                      _selectedStation = null;
+                    });
+                  },
+                  child: const ColoredBox(color: Colors.transparent),
+                ),
               ),
             ),
 
@@ -628,13 +635,15 @@ class _NativeMapViewState extends State<NativeMapView> {
                       padding: const EdgeInsets.only(right: 16, bottom: 12),
                       child: Align(
                         alignment: Alignment.centerRight,
-                        child: FloatingActionButton(
-                          mini: true,
-                          onPressed: _determinePosition,
-                          backgroundColor: Colors.white,
-                          child: const Icon(
-                            Icons.my_location,
-                            color: Colors.blue,
+                        child: PointerInterceptor(
+                          child: FloatingActionButton(
+                            mini: true,
+                            onPressed: _determinePosition,
+                            backgroundColor: Colors.white,
+                            child: const Icon(
+                              Icons.my_location,
+                              color: Colors.blue,
+                            ),
                           ),
                         ),
                       ),
@@ -643,7 +652,8 @@ class _NativeMapViewState extends State<NativeMapView> {
                     // 未選取站點時顯示搜尋按鈕；已選取時顯示站點詳細卡片
                     if (_selectedStation == null)
                       Center(
-                        child: ElevatedButton.icon(
+                        child: PointerInterceptor(
+                          child: ElevatedButton.icon(
                           onPressed: () async {
                             if (!_isSupported) return;
                             _searchFocusNode.unfocus(); // 收起鍵盤與搜尋結果
@@ -682,15 +692,18 @@ class _NativeMapViewState extends State<NativeMapView> {
                             elevation: 8,
                           ),
                         ),
+                        ),
                       )
                     else
-                      StationDetailCard(
-                        station: _selectedStation!,
-                        onClose: () {
-                          setState(() {
-                            _selectedStation = null;
-                          });
-                        },
+                      PointerInterceptor(
+                        child: StationDetailCard(
+                          station: _selectedStation!,
+                          onClose: () {
+                            setState(() {
+                              _selectedStation = null;
+                            });
+                          },
+                        ),
                       ),
                   ],
                 ),
