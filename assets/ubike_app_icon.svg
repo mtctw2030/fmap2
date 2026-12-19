@@ -1,41 +1,116 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 32 32'>
-  <rect width="32" height="32" rx="6" fill="#f5f5f7" /> <!-- 背景色 -->
-  <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
-    <feDropShadow dx="1" dy="1" stdDeviation="1.5" flood-color="#000000" flood-opacity="0.4"/>
-  </filter>
-  <!-- 外圈白暈（提升可見度） -->
-  <g fill='#ffffff' stroke='#ffffff' stroke-width='4' opacity='0.9' filter="url(#shadow)">
-    <circle cx='9' cy='22' r='7'/>
-    <circle cx='23' cy='22' r='7'/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <!-- 3D 底座白釉漸層 -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="72%" stop-color="#F6F7F9"/>
+      <stop offset="100%" stop-color="#E4E7EC"/>
+    </linearGradient>
+    <!-- 底座頂部高光 -->
+    <linearGradient id="bgShine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 黃色輪胎立體漸層 -->
+    <radialGradient id="yellowTire" cx="42%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFF066"/>
+      <stop offset="45%" stop-color="#FFD41D"/>
+      <stop offset="85%" stop-color="#F2B400"/>
+      <stop offset="100%" stop-color="#CC8A00"/>
+    </radialGradient>
+    <!-- 綠色輪心立體漸層 -->
+    <radialGradient id="greenHub" cx="38%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#68D86B"/>
+      <stop offset="55%" stop-color="#35B34A"/>
+      <stop offset="100%" stop-color="#1E8232"/>
+    </radialGradient>
+    <!-- 白色車架立體漸層 -->
+    <linearGradient id="frameWhite" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F1F4F8"/>
+      <stop offset="100%" stop-color="#CFD6DF"/>
+    </linearGradient>
+    <!-- 深色金屬外框漸層 -->
+    <linearGradient id="darkMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#323F4B"/>
+      <stop offset="50%" stop-color="#1A242D"/>
+      <stop offset="100%" stop-color="#0C1218"/>
+    </linearGradient>
+    <!-- 置物盒黃色立體漸層 -->
+    <linearGradient id="basketYellow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFE84D"/>
+      <stop offset="55%" stop-color="#FFCA0A"/>
+      <stop offset="100%" stop-color="#DF9E00"/>
+    </linearGradient>
+    <!-- 柔和立體陰影 -->
+    <filter id="dropShadow" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.22"/>
+    </filter>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0F172A" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- 圓角 3D 白釉底圖 -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <rect x="14" y="14" width="484" height="220" rx="98" fill="url(#bgShine)"/>
+
+  <!-- 雙輪（左輪 / 右輪） -->
+  <g filter="url(#dropShadow)">
+    <!-- 左輪外黑框 -->
+    <circle cx="148" cy="336" r="100" fill="url(#darkMetal)"/>
+    <!-- 左輪黃胎 -->
+    <circle cx="148" cy="336" r="91" fill="url(#yellowTire)"/>
+    <!-- 左輪胎面高光弧 -->
+    <path d="M 88 286 A 78 78 0 0 1 206 284" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.55"/>
+    <!-- 左輪綠色中心外暗圈 -->
+    <circle cx="148" cy="336" r="54" fill="#186026" opacity="0.45"/>
+    <!-- 左輪綠色中心 -->
+    <circle cx="148" cy="336" r="50" fill="url(#greenHub)"/>
+    <path d="M 118 312 A 38 38 0 0 1 174 308" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.45"/>
+
+    <!-- 右輪外黑框 -->
+    <circle cx="352" cy="336" r="100" fill="url(#darkMetal)"/>
+    <!-- 右輪黃胎 -->
+    <circle cx="352" cy="336" r="91" fill="url(#yellowTire)"/>
+    <!-- 右輪胎面高光弧 -->
+    <path d="M 292 286 A 78 78 0 0 1 410 284" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.55"/>
+    <!-- 右輪綠色中心外暗圈 -->
+    <circle cx="352" cy="336" r="54" fill="#186026" opacity="0.45"/>
+    <!-- 右輪綠色中心 -->
+    <circle cx="352" cy="336" r="50" fill="url(#greenHub)"/>
+    <path d="M 322 312 A 38 38 0 0 1 378 308" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.45"/>
   </g>
-  <!-- 車輪（狀態色填充：綠=正常）-->
-  <g fill='#34a853' stroke='#0f172a' stroke-width='1.2' filter="url(#shadow)">
-    <circle cx='9' cy='22' r='6'/>
-    <circle cx='23' cy='22' r='6'/>
+
+  <!-- 腳踏車車架（深色立體外框 + 白色立體骨架 + 頂部高光） -->
+  <g filter="url(#softShadow)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- 外層深色立體黑框 -->
+    <path d="M 148 336 L 218 184 L 298 184 L 352 336" stroke="url(#darkMetal)" stroke-width="40"/>
+    <path d="M 218 184 L 254 282" stroke="url(#darkMetal)" stroke-width="38"/>
+    <path d="M 186 244 L 258 244" stroke="url(#darkMetal)" stroke-width="36"/>
+
+    <!-- 中層白色立體車架 -->
+    <path d="M 148 336 L 218 184 L 298 184 L 352 336" stroke="url(#frameWhite)" stroke-width="24"/>
+    <path d="M 218 184 L 254 282" stroke="url(#frameWhite)" stroke-width="22"/>
+    <path d="M 186 244 L 258 244" stroke="url(#frameWhite)" stroke-width="20"/>
+
+    <!-- 車架表面細緻高光 -->
+    <path d="M 152 328 L 220 182 L 296 182 L 348 328" stroke="#FFFFFF" stroke-width="6" opacity="0.85"/>
   </g>
-  <!-- 黃色輪框（台中 YouBike 特色） -->
-  <g fill='none' stroke='#FFD700' stroke-width='2.5' opacity='0.9'>
-    <circle cx='9' cy='22' r='5'/>
-    <circle cx='23' cy='22' r='5'/>
+
+  <!-- 黑色立體座墊 -->
+  <g filter="url(#softShadow)">
+    <rect x="180" y="114" width="90" height="44" rx="22" fill="url(#darkMetal)"/>
+    <rect x="192" y="121" width="66" height="10" rx="5" fill="#FFFFFF" opacity="0.28"/>
   </g>
-  <!-- 黑色車架 -->
-  <g fill='none' stroke='#0f172a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' filter="url(#shadow)">
-    <path d='M9 22l6-10h6l6 10' />
-    <path d='M15 12l3 7M12 16h6' />
-  </g>
-  <!-- 車架白色極細外框（1px，增加對比） -->
-  <g fill='none' stroke='#FFFFFF' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'>
-    <path d='M9 22l6-10h6l6 10' />
-    <path d='M15 12l3 7M12 16h6' />
-  </g>
-  <!-- 前置物盒（台中 YouBike 特色） -->
-  <g filter="url(#shadow)">
-    <rect x='25' y='11' width='5' height='4' rx='0.8' fill='#FFD700' stroke='#0f172a' stroke-width='0.8' />
-    <line x1='25' y1='13' x2='30' y2='13' stroke='#0f172a' stroke-width='0.5' />
-  </g>
-  <!-- 車座 -->
-  <g fill='#111827' stroke='#0f172a' stroke-width='1.2' filter="url(#shadow)">
-    <rect x='14.5' y='9' width='4' height='1.6' rx='0.6' />
+
+  <!-- 前置物盒（台中 YouBike 雙條黃色立體塊） -->
+  <g filter="url(#softShadow)">
+    <rect x="356" y="142" width="102" height="92" rx="22" fill="url(#darkMetal)"/>
+    <rect x="369" y="155" width="76" height="29" rx="9" fill="url(#basketYellow)"/>
+    <rect x="377" y="159" width="60" height="7" rx="3.5" fill="#FFFFFF" opacity="0.5"/>
+    <rect x="369" y="192" width="76" height="29" rx="9" fill="url(#basketYellow)"/>
+    <rect x="377" y="196" width="60" height="7" rx="3.5" fill="#FFFFFF" opacity="0.45"/>
   </g>
 </svg>
