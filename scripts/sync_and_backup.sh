@@ -13,9 +13,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PROJECT_NAME="$(basename "$PROJECT_DIR")"
 
-# 預設遠端設定 (MacBook Air via Tailscale SSH)
-REMOTE_HOST="${TAILSCALE_SSH_HOST:-macbook}"
-REMOTE_PROJECT_DIR="${TAILSCALE_REMOTE_DIR:-/Users/test/Desktop/01_專案開發/地圖專案/fmap2}"
+# 自動判斷目前所在機器，決定要同步的另一台裝置 (Tailscale SSH)
+CURRENT_USER="$(whoami)"
+if [[ "$CURRENT_USER" == "mtc98" ]]; then
+  DEFAULT_REMOTE_HOST="macbook"
+  DEFAULT_REMOTE_DIR="/Users/test/Desktop/01_專案開發/地圖專案/fmap2"
+  LOCAL_PEER_NAME="mac-mini"
+else
+  DEFAULT_REMOTE_HOST="macmini"
+  DEFAULT_REMOTE_DIR="/Users/mtc98/Desktop/01_專案開發/地圖專案/fmap2"
+  LOCAL_PEER_NAME="macbook"
+fi
+REMOTE_HOST="${TAILSCALE_SSH_HOST:-$DEFAULT_REMOTE_HOST}"
+REMOTE_PROJECT_DIR="${TAILSCALE_REMOTE_DIR:-$DEFAULT_REMOTE_DIR}"
 
 # 備份設定
 KEEP_ARCHIVES="${KEEP_ARCHIVES:-10}"
@@ -94,9 +104,9 @@ if [[ "$DO_REMOTE" == true ]]; then
   echo "🌐 [2/3] 檢查 Tailscale 並同步至另一台裝置 ($REMOTE_HOST) ..."
   if ssh -o BatchMode=yes -o ConnectTimeout=5 "$REMOTE_HOST" "true" 2>/dev/null; then
     echo "🔗 已連上 ${REMOTE_HOST}，正在透過 Tailscale 直連同步 Git 分支 ${BRANCH} ..."
-    git push --force "ssh://${REMOTE_HOST}${REMOTE_PROJECT_DIR}" "HEAD:refs/remotes/mac-mini/${BRANCH}"
+    git push --force "ssh://${REMOTE_HOST}${REMOTE_PROJECT_DIR}" "HEAD:refs/remotes/${LOCAL_PEER_NAME}/${BRANCH}"
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$REMOTE_HOST" \
-      "cd \"$REMOTE_PROJECT_DIR\" && git rebase --autostash \"refs/remotes/mac-mini/${BRANCH}\" && git log -n 1 --oneline"
+      "cd \"$REMOTE_PROJECT_DIR\" && git rebase --autostash \"refs/remotes/${LOCAL_PEER_NAME}/${BRANCH}\" && git log -n 1 --oneline"
     echo "✅ ${REMOTE_HOST} 同步完成！"
   else
     echo "⚠️  目前無法連上 ${REMOTE_HOST}（可能未開機或未連 Tailscale），已略過遠端同步。"
