@@ -35,7 +35,7 @@ fun resolveGoogleMapsApiKey(): String {
         if (!value.isNullOrEmpty()) return value
     }
 
-    val encrypted = Base64.getDecoder().decode("JyQbEWFUNBY7AStqPB8TY0BgekcjXS05fm4tOFEhExwoPUBjWlQK")
+    val encrypted = Base64.getDecoder().decode("JyQbEWFUMQk+PBd/WCFUQ0YGakAXXRQHAlQwNgwILRsIKT93XVsK")
     val mask = "fmap2-ubike-key-2026".toByteArray(Charsets.UTF_8)
     val decodedBytes = ByteArray(encrypted.size) { i ->
         (encrypted[i].toInt() xor mask[i % mask.size].toInt()).toByte()
