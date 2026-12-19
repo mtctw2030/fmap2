@@ -1102,20 +1102,36 @@ class _NativeMapViewState extends State<NativeMapView> {
             ),
           ),
 
-          // 資訊卡片開啟時的透明遮罩：擋住地圖與搜尋框的點擊，
-          // 避免誤觸其他單車 marker 切換資訊；點遮罩任意處關閉卡片。
-          // 遮罩排在底部控制區（卡片）之前，確保卡片永遠在最上層可操作。
+          // 資訊卡片開啟時的半透明聚焦遮罩：擋住地圖與搜尋框的點擊，
+          // 避免誤觸其他單車 marker 切換資訊；點卡片外任意處立即關閉卡片。
+          // 同時監聽 onPointerDown 與 onTap，避免跨平台 PlatformView / Web 吃掉點擊事件。
           if (_selectedStation != null)
             Positioned.fill(
               child: PointerInterceptor(
-                child: GestureDetector(
+                child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    setState(() {
-                      _selectedStation = null;
-                    });
+                  onPointerDown: (_) {
+                    if (_selectedStation != null) {
+                      setState(() {
+                        _selectedStation = null;
+                      });
+                    }
                   },
-                  child: const ColoredBox(color: Colors.transparent),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (_selectedStation != null) {
+                        setState(() {
+                          _selectedStation = null;
+                        });
+                      }
+                    },
+                    child: SizedBox.expand(
+                      child: ColoredBox(
+                        color: Colors.black.withAlpha(18),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
