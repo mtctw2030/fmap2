@@ -65,7 +65,7 @@ flutter_launcher_icons:
 
 flutter_native_splash:
   color: "#FFD700"
-  image: "assets/ubike_app_icon.png"
+  image: "assets/ubike_splash_icon.png"
   android: true
   ios: true
   fullscreen: true
@@ -73,7 +73,7 @@ flutter_native_splash:
   
   # 🆕 針對 Android 12+ (API 31+) 的手錶優化
   android_12:
-    image: "assets/ubike_app_icon.png"
+    image: "assets/ubike_splash_icon.png"
     color: "#FFD700"
 
 

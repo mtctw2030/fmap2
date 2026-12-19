@@ -173,60 +173,50 @@ class _SplashScreenWrapperState extends State<SplashScreenWrapper>
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  // Ubike 3D 圖示（大圓角＋柔光漸層外框）
+                                  // Ubike 3D 圖示（透明圓角 PNG＋柔光漸層投影）
                                   Container(
                                     width: 132,
                                     height: 132,
-                                    padding: const EdgeInsets.all(4),
                                     decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(36),
-                                      gradient: const LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          Color(0xFFFFFFFF),
-                                          Color(0xFFFFF8DC),
-                                          Color(0xFFFFE082),
-                                        ],
-                                      ),
+                                      borderRadius: BorderRadius.circular(34),
                                       boxShadow: [
                                         BoxShadow(
                                           color: const Color(0xFFB45309)
-                                              .withAlpha(42),
+                                              .withAlpha(46),
                                           blurRadius: 28,
                                           spreadRadius: 1,
                                           offset: const Offset(0, 12),
                                         ),
                                         BoxShadow(
-                                          color: Colors.white.withAlpha(180),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, -3),
+                                          color: Colors.white.withAlpha(150),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, -2),
                                         ),
                                       ],
                                     ),
                                     child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(32),
+                                      borderRadius: BorderRadius.circular(34),
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
                                           Image.asset(
-                                            'assets/ubike_app_icon.png',
-                                            fit: BoxFit.cover,
+                                            'assets/ubike_splash_icon.png',
+                                            fit: BoxFit.contain,
                                           ),
                                           // 柔和頂部漸層光澤，讓邊緣與圓角更溫潤立體
                                           IgnorePointer(
                                             child: DecoratedBox(
                                               decoration: BoxDecoration(
                                                 borderRadius:
-                                                    BorderRadius.circular(32),
+                                                    BorderRadius.circular(34),
                                                 gradient: LinearGradient(
                                                   begin: Alignment.topCenter,
                                                   end: Alignment.bottomCenter,
                                                   stops: const [0.0, 0.45, 1.0],
                                                   colors: [
-                                                    Colors.white.withAlpha(55),
+                                                    Colors.white.withAlpha(45),
                                                     Colors.transparent,
-                                                    Colors.black.withAlpha(18),
+                                                    Colors.black.withAlpha(14),
                                                   ],
                                                 ),
                                               ),
